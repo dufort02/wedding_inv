@@ -61,6 +61,16 @@ body.slide-view .back{display:none!important}   /* ตอนเปิดกา�
 .wc.slide .wc-msg{max-height:none;overflow:visible}   /* ขนาดตัวหนังสือคุมด้วย fit() แทน — ไม่มีแถบเลื่อน/ไม่ตัดเครื่องหมาย “ */
 
 .empty{text-align:center;align-self:center;padding:0 16px}
+/* Loading: ม้วนฟิล์มหมุน — ขึ้นทันทีที่เปิดหน้า จนกว่าการ์ดชุดแรกจะมา */
+.loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--red);pointer-events:none;z-index:4}
+.loading p{font:600 clamp(1rem,2.6vh,1.5rem) 'Fredoka',var(--body);letter-spacing:.12em}
+.reel{width:clamp(54px,9vh,84px);aspect-ratio:1;border-radius:50%;background:
+  radial-gradient(circle at 50% 50%,var(--red) 0 12%,transparent 13%),
+  radial-gradient(circle at 50% 22%,var(--paper) 0 11%,transparent 12%),radial-gradient(circle at 50% 78%,var(--paper) 0 11%,transparent 12%),
+  radial-gradient(circle at 22% 50%,var(--paper) 0 11%,transparent 12%),radial-gradient(circle at 78% 50%,var(--paper) 0 11%,transparent 12%),
+  #2B2A27;box-shadow:0 0 0 4px var(--paper),0 0 0 6px #2B2A27;animation:reel 1.4s linear infinite}
+@keyframes reel{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){ .reel{animation-duration:4s} }
 .empty p{font-size:clamp(1.1rem,3.5vh,2rem)}
 
 /* ---------- controls ---------- */
@@ -99,8 +109,9 @@ body.idle .ctrls{opacity:0}
   <main class="board" id="board"><div class="cols" id="cols"></div></main>
   <main class="center" id="center" hidden></main>
   <div class="empty" id="empty" hidden>
-    <p id="emptyMsg">กำลังโหลดคำอวยพร...</p>
+    <p id="emptyMsg">Loading...</p>
   </div>
+  <div class="loading" id="loading" role="status" aria-live="polite"><span class="reel" aria-hidden="true"></span><p>Loading...</p></div>
 </div>
 
 <div class="dock">
@@ -123,13 +134,23 @@ body.idle .ctrls{opacity:0}
   var list=[], order={}, seenAny=false, endpoint='';
   var view='board', idx=-1;
 
+  // ลิงก์ Sheet อ่านจาก index.html — จำไว้ในเครื่องหลังครั้งแรก (ครั้งต่อไปไม่ต้องรอโหลด index.html · ยังเช็กเบื้องหลังว่าเปลี่ยนไหม)
+  var EP_KEY='pp_wishes_ep', CACHE_KEY='pp_wishes_cache_v1';
+  function store(k,v){ try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} }
+  function stored(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function readIndexEndpoint(){
+    return fetch('index.html',{cache:'no-store'}).then(function(r){ return r.text(); })
+      .then(function(t){ var m=t.match(/RSVP_ENDPOINT\s*:\s*'([^']*)'/); return m?m[1]:''; });
+  }
   function findEndpoint(){
     var q=new URLSearchParams(location.search).get('endpoint');
     if(q) return Promise.resolve(q);
-    return fetch('index.html',{cache:'no-store'}).then(function(r){ return r.text(); })
-      .then(function(t){ var m=t.match(/RSVP_ENDPOINT\s*:\s*'([^']*)'/); return m?m[1]:''; })
-      .catch(function(){ return ''; });
+    var saved=stored(EP_KEY);
+    var fresh=readIndexEndpoint().then(function(ep){ store(EP_KEY,ep); return ep; });
+    if(saved!=null){ fresh.then(function(ep){ if(ep!==endpoint){ endpoint=ep; load(); } }).catch(function(){}); return Promise.resolve(saved); }
+    return fresh.catch(function(){ return ''; });
   }
+  function hideLoading(){ $('#loading').hidden=true; }
 
   var key=WishCard.key;
 
@@ -144,9 +165,11 @@ body.idle .ctrls{opacity:0}
       });
     } else {
       p=fetch(endpoint+(endpoint.indexOf('?')<0?'?':'&')+'action=wishes&t='+Date.now())
-        .then(function(r){ return r.json(); }).then(function(j){ return (j&&j.wishes)||[]; });
+        .then(function(r){ return r.json(); }).then(function(j){ var ws=(j&&j.wishes)||[]; store(CACHE_KEY,JSON.stringify({ep:endpoint,ws:ws})); return ws; });
     }
-    return p.then(function(ws){
+    return p.then(apply).catch(function(){ hideLoading(); if(!list.length){ $('#emptyMsg').textContent='โหลดคำอวยพรไม่ได้ จะลองใหม่อัตโนมัติ'; showEmpty(true); } });
+  }
+  function apply(ws){
       var fresh=[];
       ws.forEach(function(w){
         var k=key(w);
@@ -159,7 +182,6 @@ body.idle .ctrls{opacity:0}
       var cur=list[idx]; list=ws;
       idx = cur ? list.findIndex(function(w){ return key(w)===key(cur); }) : -1;
       render(changed, fresh);
-    }).catch(function(){ if(!list.length){ $('#emptyMsg').textContent='โหลดคำอวยพรไม่ได้ จะลองใหม่อัตโนมัติ'; showEmpty(true); } });
   }
 
   function showEmpty(on){
@@ -169,6 +191,7 @@ body.idle .ctrls{opacity:0}
   }
 
   function render(changed, fresh){
+    hideLoading();
     $('#count').textContent = list.length ? 'คำอวยพร '+list.length+' ใบ' : '';
     if(!list.length){ $('#emptyMsg').textContent='ยังไม่มีคำอวยพร — เขียนได้ที่แบบตอบรับในการ์ดเชิญนะ'; showEmpty(true); return; }
     showEmpty(false);
@@ -259,6 +282,9 @@ body.idle .ctrls{opacity:0}
   function keepAwake(){ try{ navigator.wakeLock&&navigator.wakeLock.request('screen').catch(function(){}); }catch(e){} }
   keepAwake(); document.addEventListener('visibilitychange',function(){ if(!document.hidden) keepAwake(); });
 
+  // คำอวยพรรอบล่าสุดที่จำไว้ → ขึ้นทันที แล้วค่อยอัปเดตเงียบ ๆ เมื่อข้อมูลใหม่มา
+  (function(){ var c=null; try{ c=JSON.parse(stored(CACHE_KEY)||'null'); }catch(e){}
+    if(c && c.ws && c.ws.length && !new URLSearchParams(location.search).get('endpoint')) apply(c.ws); })();
   findEndpoint().then(function(ep){ endpoint=ep; return load(); })
     .then(function(){ setInterval(load,REFRESH_MS); });
 })();
