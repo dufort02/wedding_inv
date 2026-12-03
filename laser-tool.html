@@ -52,6 +52,11 @@ button:disabled{opacity:.4;cursor:not-allowed}
   background-size:16px 16px;background-position:0 0,8px 8px}
 .stage.white{background:#fff}
 .stage canvas{display:block;max-width:100%;max-height:62vh;height:auto}
+.zoomer{position:relative;transform-origin:0 0;will-change:transform}
+.zbar{position:absolute;top:8px;right:8px;display:flex;gap:4px;z-index:3}
+.zbar button{padding:3px 10px;font-size:.85rem;border-width:1.5px;background:rgba(255,253,248,.92)}
+.stage.grab #ov{cursor:grab}.stage.grabbing #ov{cursor:grabbing}
+.cnote{font-size:.78rem;color:var(--muted);background:#fff3d6;border-radius:8px;padding:6px 10px;margin:0 0 10px}
 #ov{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:manipulation}
 .empty{padding:40px 16px;text-align:center;color:var(--muted)}
 .info{min-height:1.4em;font-size:.88rem;margin:10px 0 6px;color:var(--red)}
@@ -103,9 +108,11 @@ input[type=range]{width:100%;accent-color:var(--red)}
       <h2>แก้ไข <span id="curName" style="letter-spacing:0;text-transform:none;color:var(--muted);font-family:Mali"></span></h2>
       <div id="noImg" class="empty">เพิ่มรูปตัวละคร (เช่น ไฟล์จาก avatar-tool.html) เพื่อเริ่ม</div>
       <div id="ed" hidden>
-        <div class="stage white" id="stage"><canvas id="cv"></canvas><canvas id="ov"></canvas></div>
+        <div class="stage white" id="stage"><div class="zoomer" id="zm"><canvas id="cv"></canvas><canvas id="ov"></canvas></div>
+          <div class="zbar" id="zbar" hidden><button type="button" id="zIn" title="ซูมเข้า">＋</button><button type="button" id="zOut" title="ซูมออก">−</button><button type="button" id="zFit">พอดีจอ</button></div></div>
         <div class="info" id="info">แตะส่วนในรูป แล้วเลือกเฉดด้านล่าง</div>
         <div class="pal" id="pal" role="group" aria-label="เลือกเฉด"></div>
+        <p class="cnote" id="cnote" hidden>โหมดรูปเดิม (สี): ส่วนที่ไม่ได้ทำขาว XCS จะแปลงเป็นเทาและยิงอย่างน้อยเท่า Min Output Power — รวมผิวด้วย ถ้าไม่อยากให้ผิวโดนยิง แตะผิวแล้วกด "ขาว"</p>
         <div class="row">
           <label class="chk"><input type="checkbox" id="sameAll" checked>ทุกส่วนที่สีเดียวกัน</label>
           <button class="sm" id="resetPart" type="button" disabled>คืนค่าส่วนนี้</button>
@@ -134,6 +141,15 @@ input[type=range]{width:100%;accent-color:var(--red)}
       <section class="box">
         <h2>ตั้งค่า (ใช้กับทุกรูป · จำไว้ในเครื่องนี้)</h2>
         <div class="ctl">
+          <label class="t">แบบไฟล์</label>
+          <div class="seg" role="radiogroup" aria-label="แบบไฟล์">
+            <label><input type="radio" name="mode" value="shade">แบ่งเฉด (เทา)</label>
+            <label><input type="radio" name="mode" value="color">รูปเดิม (สี)</label>
+          </div>
+          <small>รูปเดิม = สีตามที่อัป เลือกส่วนให้เป็นขาวเอง ส่วนอื่นเหมือนเดิม · XCS แปลงเป็นเทาตอนยิง</small>
+        </div>
+        <div id="shadeCtl">
+        <div class="ctl">
           <label class="t">จำนวนเฉดเทา</label>
           <div class="seg" role="radiogroup" aria-label="จำนวนเฉด">
             <label><input type="radio" name="S" value="4">4</label>
@@ -159,6 +175,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
         <div class="ctl">
           <label class="t" for="whiteT">สว่างกว่านี้ = ขาว (ผิว ส่วนสีขาว) <span id="whiteTV"></span></label>
           <input type="range" id="whiteT" min="70" max="99">
+        </div>
         </div>
         <div class="ctl">
           <label class="t">พื้นหลังไฟล์หลัก</label>
@@ -198,7 +215,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
   var $=function(s){ return document.querySelector(s); }, $$=function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
 
   /* ================= ค่าที่ตั้ง (จำไว้ในเครื่อง) ================= */
-  var KEY='pp_laser_v2', DEF={S:5, lo:20, hi:68, lineT:7, thin:50, whiteT:90, bg:'white'};
+  var KEY='pp_laser_v2', DEF={S:5, lo:20, hi:68, lineT:7, thin:50, whiteT:90, bg:'white', mode:'shade'};
   var cfg=Object.assign({},DEF);
   try{ Object.assign(cfg, JSON.parse(localStorage.getItem(KEY)||'{}')); }catch(e){}
   function saveCfg(){ try{ localStorage.setItem(KEY,JSON.stringify(cfg)); }catch(e){} }
@@ -404,22 +421,46 @@ input[type=range]{width:100%;accent-color:var(--red)}
 
   /* ---------- เปิดรูป / แสดงผล ---------- */
   function select(it){
-    cur=it; selPx=-1; an=null; regLv=null;
+    cur=it; selPx=-1; an=null; regLv=null; if(typeof zReset==='function') zReset();
     $$('.th').forEach(function(t){ t.classList.toggle('on',t.dataset.id==it.id); });
     $('#curName').textContent='· '+it.name; $('#noImg').hidden=true; $('#ed').hidden=false;
     $('#info').textContent='กำลังวิเคราะห์รูป...';
-    setTimeout(function(){ if(cur!==it) return; an=analyze(it.img); redraw(); $('#info').textContent='แตะส่วนในรูป แล้วเลือกเฉดด้านล่าง'; syncButtons(); },20);
+    setTimeout(function(){ if(cur!==it) return; an=analyze(it.img); redraw(); $('#info').textContent= isColor()?'แตะส่วนที่ไม่อยากให้ยิง แล้วกด "ขาว"':'แตะส่วนในรูป แล้วเลือกเฉดด้านล่าง'; syncButtons(); },20);
+  }
+  function isColor(){ return cfg.mode==='color'; }
+  // โหมดรูปเดิม (สี): ส่วนที่เลือกให้ขาว {px, all, on} → ต่อส่วน (region)
+  function whiteRegions(it,a){
+    var w=new Uint8Array(a.regs.length);
+    (it.cw||[]).forEach(function(o){ var rid=a.lab[o.px]; if(rid<0) return; var v=o.on?1:0, g=a.regs[rid];
+      if(o.all && g.grp!=null) a.groups[g.grp].regs.forEach(function(r2){ w[r2]=v; }); else w[rid]=v; });
+    return w;
+  }
+  // รูปสีเดิม + ส่วนที่เลือกเป็นขาว · ขอบเศษสีที่ติดส่วนขาวและสีใกล้กัน → ขาวด้วย (ไม่เหลือขอบสีเป็นวง)
+  function colorCanvas(a,w,mode){
+    var c=document.createElement('canvas'); c.width=a.W; c.height=a.H; var x=c.getContext('2d'), d=x.createImageData(a.W,a.H), P=d.data, W=a.W, N=a.N, k, i;
+    var wp=new Uint8Array(N);
+    for(k=0;k<N;k++){ var id=a.lab[k]; if(id>=0&&w[id]) wp[k]=1; }
+    for(k=0;k<N;k++){ if(wp[k]||a.bg[k]||a.line[k]) continue; var kx=k%W, nb=[kx>0?k-1:-1,kx<W-1?k+1:-1,k>=W?k-W:-1,k<N-W?k+W:-1];
+      for(var t=0;t<4;t++){ var u=nb[t]; if(u<0||wp[u]!==1) continue; var R=a.regs[a.lab[u]], j=k*4;
+        if(Math.abs(a.p[j]-R.R)+Math.abs(a.p[j+1]-R.G)+Math.abs(a.p[j+2]-R.B)<90){ wp[k]=2; break; } } }
+    for(k=0,i=0;k<N;k++,i+=4){
+      if(a.bg[k]){ P[i]=P[i+1]=P[i+2]=255; P[i+3]= mode==='clear'?0:255; continue; }
+      if(wp[k]){ P[i]=P[i+1]=P[i+2]=255; P[i+3]= mode==='clear'?a.A[i+3]:255; continue; }
+      P[i]=a.p[i]; P[i+1]=a.p[i+1]; P[i+2]=a.p[i+2]; P[i+3]= mode==='clear'?a.A[i+3]:255; }
+    x.putImageData(d,0,0); return c;
   }
   function redraw(){
     if(!cur||!an) return;
     regLv=regionLevels(cur,an);
-    var gm=grayMap(an,regLv), cv=$('#cv'), ov=$('#ov');
+    var cv=$('#cv'), ov=$('#ov'), view, gm=null;
     cv.width=ov.width=an.W; cv.height=ov.height=an.H;
     var x=cv.getContext('2d');
+    if(isColor()){ cur.wr=whiteRegions(cur,an); view=colorCanvas(an,cur.wr,cfg.bg); }
+    else { gm=grayMap(an,regLv); view=toCanvas(an,gm,cfg.bg); }
     if(peek){ var d=x.createImageData(an.W,an.H); d.data.set(an.p); x.putImageData(d,0,0); }
-    else x.drawImage(toCanvas(an,gm,cfg.bg),0,0);
+    else x.drawImage(view,0,0);
     $('#stage').classList.toggle('white',peek||cfg.bg!=='clear');
-    drawSel(); buildPalette(); updateThumb(cur,gm);
+    drawSel(); buildPalette(); updateThumb(cur,view);
   }
   function selRegions(){
     if(selPx<0||!an) return [];
@@ -437,6 +478,16 @@ input[type=range]{width:100%;accent-color:var(--red)}
   function buildPalette(){
     var pal=$('#pal'); pal.innerHTML='';
     var rs=selRegions(), curLv= rs.length ? regLv[rs[0]] : null;
+    $('#cnote').hidden=!isColor(); $('#texBtn').parentElement.hidden=isColor(); if(isColor()) $('#texCtl').hidden=true;
+    if(isColor()){   // รูปเดิม: มีแค่ ขาว / สีเดิม
+      var onW= rs.length && cur.wr && cur.wr[rs[0]];
+      [['w','ขาว (ไม่ยิง)','#fff'],['o','สีเดิม',null]].forEach(function(o){
+        var b=document.createElement('button'); b.type='button'; b.className='sw'; b.disabled=!rs.length;
+        var sw='<i style="background:'+(o[2]||'linear-gradient(135deg,#f6c1cf,#f2d38a,#a9c6ec)')+'"></i>';
+        b.innerHTML=sw+o[1]; if(rs.length && ((o[0]==='w')===!!onW)) b.classList.add('on');
+        b.addEventListener('click',function(){ setWhite(o[0]==='w'); }); pal.appendChild(b); });
+      $('#resetPart').disabled=!rs.length; return;
+    }
     levels().forEach(function(lv){
       var b=document.createElement('button'); b.type='button'; b.className='sw'; b.disabled=!rs.length;
       var g=grayOf(lv); b.innerHTML='<i style="background:rgb('+g+','+g+','+g+')"></i>'+lv.label+(lv.k==='s'?' · '+Math.round(burnOf({k:'s',t:shadeT(shadeIdx(lv.t))})*100)+'%':'');
@@ -462,6 +513,11 @@ input[type=range]{width:100%;accent-color:var(--red)}
   $$('input[name=txK]').forEach(function(r){ r.addEventListener('change',function(){ if(!cur) return; cur.txK=+r.value; redraw(); }); });
   var texT=null;
 
+  function setWhite(on){
+    if(selPx<0) return; var all=$('#sameAll').checked, rid=an.lab[selPx];
+    cur.cw=(cur.cw||[]).filter(function(o){ return !covers(o,rid,all); }); if(on) cur.cw.push({px:selPx,all:all,on:true});
+    redraw(); $('#info').textContent=(on?'เป็นขาว (ไม่ยิง)':'กลับเป็นสีเดิม')+(all?' ทุกส่วนที่สีเดียวกัน':' เฉพาะส่วนนี้');
+  }
   function applyLevel(lv){
     if(selPx<0) return;
     var all=$('#sameAll').checked, rid=an.lab[selPx];
@@ -470,14 +526,40 @@ input[type=range]{width:100%;accent-color:var(--red)}
     redraw(); $('#info').textContent='ตั้งเป็น '+(lv.k==='w'?'ขาว (ไม่ยิง)':lv.k==='b'?'ดำ':'เฉด '+lv.label)+(all?' ทุกส่วนที่สีเดียวกัน':' เฉพาะส่วนนี้');
   }
 
+  /* ---------- ซูม (คอม: ล้อเมาส์ซูมตรงจุดที่ชี้ · ลากเพื่อเลื่อน · คลิกเฉย ๆ = เลือกส่วน) ---------- */
+  var Z={s:1,x:0,y:0}, zDrag=null, zMoved=false, fine=window.matchMedia && matchMedia('(pointer:fine)').matches;
+  function zApply(){
+    var st=$('#stage'), w=st.clientWidth, h=st.clientHeight;
+    Z.s=Math.min(8,Math.max(1,Z.s)); Z.x=Math.min(0,Math.max(w-w*Z.s,Z.x)); Z.y=Math.min(0,Math.max(h-h*Z.s,Z.y));
+    $('#zm').style.transform= Z.s===1 ? '' : 'translate('+Z.x+'px,'+Z.y+'px) scale('+Z.s+')';
+    st.classList.toggle('grab',Z.s>1); $('#zFit').disabled=Z.s===1;
+  }
+  function zAt(f,mx,my){ var ns=Math.min(8,Math.max(1,Z.s*f)); Z.x=mx-(mx-Z.x)*ns/Z.s; Z.y=my-(my-Z.y)*ns/Z.s; Z.s=ns; zApply(); }
+  function zReset(){ Z={s:1,x:0,y:0}; zApply(); }
+  if(fine){
+    $('#zbar').hidden=false;
+    $('#stage').addEventListener('wheel',function(e){ if(!an) return; e.preventDefault(); var r=this.getBoundingClientRect(); zAt(e.deltaY<0?1.2:1/1.2,e.clientX-r.left,e.clientY-r.top); },{passive:false});
+    $('#ov').addEventListener('mousedown',function(e){ if(e.button!==0) return; zDrag={x:e.clientX,y:e.clientY,ox:Z.x,oy:Z.y}; zMoved=false; });
+    window.addEventListener('mousemove',function(e){ if(!zDrag) return; var dx=e.clientX-zDrag.x, dy=e.clientY-zDrag.y;
+      if(!zMoved && Math.abs(dx)+Math.abs(dy)>4) zMoved=true;
+      if(zMoved && Z.s>1){ $('#stage').classList.add('grabbing'); Z.x=zDrag.ox+dx; Z.y=zDrag.oy+dy; zApply(); } });
+    window.addEventListener('mouseup',function(){ zDrag=null; $('#stage').classList.remove('grabbing'); });
+    function zCenter(f){ var st=$('#stage'); zAt(f,st.clientWidth/2,st.clientHeight/2); }
+    $('#zIn').addEventListener('click',function(){ zCenter(1.5); });
+    $('#zOut').addEventListener('click',function(){ zCenter(1/1.5); });
+    $('#zFit').addEventListener('click',zReset);
+    window.addEventListener('resize',zApply);
+  }
+
   $('#ov').addEventListener('click',function(e){
+    if(zMoved){ zMoved=false; return; }   // ลากเลื่อนรูป ไม่ใช่การเลือก
     if(!an) return; var rc=this.getBoundingClientRect();
     var px=Math.min(an.W-1,Math.floor((e.clientX-rc.left)*an.W/rc.width)), py=Math.min(an.H-1,Math.floor((e.clientY-rc.top)*an.H/rc.height)), k=py*an.W+px;
     if(an.bg[k]){ selPx=-1; drawSel(); buildPalette(); $('#info').textContent='ตรงนี้เป็นพื้นหลัง (ไม่ยิง)'; return; }
     if(an.line[k]){ selPx=-1; drawSel(); buildPalette(); $('#info').textContent='ตรงนี้เป็นลายเส้น (ดำเสมอ) — แตะในส่วนที่เป็นสี'; return; }
     if(an.lab[k]<0){ $('#info').textContent='ส่วนนี้เล็กเกินไป ลองแตะใกล้ ๆ อีกนิด'; return; }
     selPx=k; drawSel(); buildPalette();
-    var n=selRegions().length; $('#info').textContent='เลือกแล้ว'+(n>1?' ('+n+' ส่วนที่สีเดียวกัน)':'')+' — เลือกเฉดด้านล่าง';
+    var n=selRegions().length; $('#info').textContent='เลือกแล้ว'+(n>1?' ('+n+' ส่วนที่สีเดียวกัน)':'')+(isColor()?' — กด "ขาว" ด้านล่างถ้าไม่อยากให้ยิง':' — เลือกเฉดด้านล่าง');
   });
   $('#sameAll').addEventListener('change',function(){ drawSel(); buildPalette(); });
   // ค่าที่ตั้งไว้ (o) อยู่ใน "ส่วนนี้" (rid) หรือ "ทุกส่วนสีเดียวกับส่วนนี้" (all) ไหม
@@ -488,10 +570,11 @@ input[type=range]{width:100%;accent-color:var(--red)}
   }
   $('#resetPart').addEventListener('click',function(){
     if(selPx<0) return; var rid=an.lab[selPx], all=$('#sameAll').checked;
+    if(isColor()){ cur.cw=(cur.cw||[]).filter(function(o){ return !covers(o,rid,all); }); redraw(); $('#info').textContent='กลับเป็นสีเดิมแล้ว'; return; }
     cur.ov=cur.ov.filter(function(o){ return !covers(o,rid,all); }); cur.tx=cur.tx.filter(function(o){ return !covers(o,rid,all); });
     redraw(); $('#info').textContent='คืนค่าอัตโนมัติแล้ว';
   });
-  $('#resetAll').addEventListener('click',function(){ if(!cur) return; cur.ov=[]; cur.tx=[]; selPx=-1; redraw(); $('#info').textContent='คืนค่าอัตโนมัติทั้งรูปแล้ว'; });
+  $('#resetAll').addEventListener('click',function(){ if(!cur) return; if(isColor()) cur.cw=[]; else { cur.ov=[]; cur.tx=[]; } selPx=-1; redraw(); $('#info').textContent= isColor()?'กลับเป็นสีเดิมทั้งรูปแล้ว':'คืนค่าอัตโนมัติทั้งรูปแล้ว'; });
   $('#peek').addEventListener('click',function(){ peek=!peek; this.textContent=peek?'กลับไปแบบเลเซอร์':'ดูรูปสีเดิม'; redraw(); });
 
   /* ---------- รายการรูป ---------- */
@@ -499,7 +582,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
     Array.prototype.forEach.call(files,function(f){
       if(!/^image\//.test(f.type)) return;
       var url=URL.createObjectURL(f), img=new Image();
-      img.onload=function(){ var it={id:++seq,name:f.name,img:img,url:url,ov:[],tx:[],txS:50,txG:0,txK:2}; items.push(it); addThumb(it); if(!cur) select(it); syncButtons(); };
+      img.onload=function(){ var it={id:++seq,name:f.name,img:img,url:url,ov:[],tx:[],cw:[],txS:50,txG:0,txK:2}; items.push(it); addThumb(it); if(!cur) select(it); syncButtons(); };
       img.onerror=function(){ URL.revokeObjectURL(url); alert('เปิดรูปไม่ได้: '+f.name); };
       img.src=url;
     });
@@ -515,9 +598,9 @@ input[type=range]{width:100%;accent-color:var(--red)}
       syncButtons(); });
     $('#strip').appendChild(d);
   }
-  function updateThumb(it,gm){
+  function updateThumb(it,big){
     var th=document.querySelector('.th[data-id="'+it.id+'"]'); if(!th) return;
-    var s=96, c=document.createElement('canvas'); c.width=c.height=s; var big=toCanvas(an,gm,'white');
+    var s=96, c=document.createElement('canvas'); c.width=c.height=s;
     var x=c.getContext('2d'), sc=Math.min(s/an.W,s/an.H); x.fillStyle='#fff'; x.fillRect(0,0,s,s);
     x.drawImage(big,(s-an.W*sc)/2,(s-an.H*sc)/2,an.W*sc,an.H*sc);
     var im=th.querySelector('img,canvas'); im.replaceWith(c);
@@ -533,7 +616,9 @@ input[type=range]{width:100%;accent-color:var(--red)}
     if(it===cur && an) return fn(an,regLv);
     var a=analyze(it.img); return fn(a,regionLevels(it,a));
   }
-  function exportMain(it){ return withAnalysis(it,function(a,lv){ return save(toCanvas(a,grayMap(a,lv),cfg.bg), base(it.name)+(cfg.bg==='clear'?'_laser_clear.png':'_laser.png')); }); }
+  function exportMain(it){ return withAnalysis(it,function(a,lv){
+    if(isColor()) return save(colorCanvas(a,whiteRegions(it,a),cfg.bg), base(it.name)+(cfg.bg==='clear'?'_laser_color_clear.png':'_laser_color.png'));
+    return save(toCanvas(a,grayMap(a,lv),cfg.bg), base(it.name)+(cfg.bg==='clear'?'_laser_clear.png':'_laser.png')); }); }
   $('#dlMain').addEventListener('click',function(){ if(cur) exportMain(cur); });
   $('#dlMainAll').addEventListener('click',function(){ var b=this; b.disabled=true; var list=items.slice(), i=0;
     (function next(){ if(i>=list.length){ b.disabled=!items.length; return; } exportMain(list[i++]).then(function(){ setTimeout(next,400); }); })(); });
@@ -571,6 +656,8 @@ input[type=range]{width:100%;accent-color:var(--red)}
   function syncCtl(){
     $$('input[name=S]').forEach(function(r){ r.checked=+r.value===cfg.S; });
     $$('input[name=bg]').forEach(function(r){ r.checked=r.value===cfg.bg; });
+    $$('input[name=mode]').forEach(function(r){ r.checked=r.value===(cfg.mode||'shade'); });
+    $('#shadeCtl').hidden=isColor(); var sh=$('#dlShades'); if(sh) sh.closest('.it').hidden=isColor();
     ['lo','hi','lineT','thin','whiteT'].forEach(function(id){ $('#'+id).value=cfg[id]; });
     $('#loV').textContent=cfg.lo+'%'; $('#hiV').textContent=cfg.hi+'%'; $('#lineTV').textContent=cfg.lineT+'%'; $('#thinV').textContent=cfg.thin+'%'; $('#whiteTV').textContent=cfg.whiteT+'%';
     $$('.nS').forEach(function(e){ e.textContent=cfg.S; });
@@ -582,6 +669,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
     tmr=setTimeout(function(){ if(!cur) return; if(reanalyze){ an=analyze(cur.img); } redraw(); },120); }
   $$('input[name=S]').forEach(function(r){ r.addEventListener('change',function(){ cfg.S=+r.value; changed(false); }); });
   $$('input[name=bg]').forEach(function(r){ r.addEventListener('change',function(){ cfg.bg=r.value; changed(false); }); });
+  $$('input[name=mode]').forEach(function(r){ r.addEventListener('change',function(){ cfg.mode=r.value; selPx=-1; changed(false); }); });
   $('#lo').addEventListener('input',function(){ cfg.lo=Math.min(+this.value,cfg.hi-5); changed(false); });
   $('#hi').addEventListener('input',function(){ cfg.hi=Math.max(+this.value,cfg.lo+5); changed(false); });
   $('#whiteT').addEventListener('input',function(){ cfg.whiteT=+this.value; changed(false); });
