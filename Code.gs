@@ -6,13 +6,15 @@
  * หลังวางโค้ดเวอร์ชันนี้: เลือกฟังก์ชัน setup แล้วกด ▶ เรียกใช้ 1 ครั้ง (อนุญาตสิทธิ์อีเมล)
  * แล้ว ทำให้ใช้งานได้ → จัดการ → แก้ไข → เวอร์ชันใหม่
  */
-const VERSION          = 8;                // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
+const VERSION          = 9;                // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
 const SHEET_NAME       = 'RSVP';
 const SUMMARY_NAME     = 'สรุป';
 const LOG_NAME         = 'บันทึก';         // แท็บบันทึกการใช้งาน (แต่งตัวเสร็จ / กลับมาเปิด / ตอบรับ) — แยกจากตาราง RSVP
 const LOG_EVENTS       = ['แต่งตัวเสร็จ', 'แต่งตัวใหม่', 'กลับมาเปิด'];
 const SAVE_AVATAR      = true;             // true = เก็บรูปตัวละครของแขกลง Google Drive และโชว์ในชีต
 const FOLDER_NAME      = 'Wedding Guest Avatars';
+const PHOTO_NAME       = 'รูปแขก';         // แท็บรูปจาก Guest Cam (photos.html)
+const PHOTO_FOLDER     = 'Wedding Guest Cam';
 const WALL_LIMIT       = 300;              // จำนวนคำอวยพรล่าสุดที่ส่งไปหน้าเว็บ
 
 // 1) โหมดอนุมัติ: true = คำอวยพรใหม่เป็น "รออนุมัติ" จนกว่าแอดมินเปลี่ยนเป็น "แสดง"
@@ -36,6 +38,7 @@ const SIDES   = ['เจ้าสาว', 'เจ้าบ่าว', 'ทั้
 /* ============================ รับคำตอบจากเว็บ ============================ */
 function doPost(e) {
   if (e && e.parameter && e.parameter.action === 'log') return log_(e.parameter);
+  if (e && e.parameter && e.parameter.action === 'photo') return photo_(e.parameter);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   let p, status, mode, updated = false;
@@ -102,6 +105,57 @@ function doPost(e) {
   notify_(p, mode, status, updated);
   addLog_(p.name, (updated ? 'แก้คำตอบ: ' : 'ตอบรับ: ') + (p.modeLabel || mode), p.rsvpId, '');
   return json_({ ok: true, status: status, updated: updated });
+}
+
+/* ================= Guest Cam: รับรูปจากแขก (แท็บ "รูปแขก" + โฟลเดอร์ใน Drive) ================= */
+// แสดงในอัลบั้ม: รออนุมัติ → เปลี่ยนเป็น "แสดง" เฉพาะรูปที่จะให้ขึ้นอัลบั้ม Guest's Cut (หลังงาน)
+const PHOTO_HEADERS = ['เวลา', 'ชื่อ', 'รูป', 'ลิงก์รูป', 'แสดงในอัลบั้ม', 'ที่มา', 'ฟิลเตอร์', 'รหัสแขก', 'เครื่อง', 'photoId'];
+function photo_(p) {
+  const id = String(p.id || '').replace(/[^\w-]/g, '').slice(0, 40);
+  const data = String(p.data || '');
+  if (!id || !data) return json_({ ok: false, error: 'missing' });
+  if (data.length > 12 * 1024 * 1024) return json_({ ok: false, error: 'too large' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let s = ss.getSheetByName(PHOTO_NAME);
+    if (!s) {
+      s = ss.insertSheet(PHOTO_NAME);
+      s.appendRow(PHOTO_HEADERS);
+      s.getRange(1, 1, 1, PHOTO_HEADERS.length).setFontWeight('bold');
+      s.setFrozenRows(1); s.setColumnWidth(1, 150); s.setColumnWidth(2, 140); s.setColumnWidth(3, 130); s.setColumnWidth(4, 120);
+    }
+    // ส่งซ้ำ (เน็ตหลุดตอนรอคำตอบ) → ไม่บันทึกซ้ำ
+    const last = s.getLastRow();
+    if (last > 1) {
+      const n = Math.min(last - 1, 1500);
+      const ids = s.getRange(last - n + 1, PHOTO_HEADERS.length, n, 1).getValues();
+      for (let k = 0; k < ids.length; k++) if (ids[k][0] === id) return json_({ ok: true, dup: true });
+    }
+    const bytes = Utilities.base64Decode(data);
+    const png = bytes[0] === -119 && bytes[1] === 80;   // 0x89 'P'
+    const ts = Number(p.ts) || Date.now();
+    const fname = Utilities.formatDate(new Date(ts), 'Asia/Bangkok', 'yyyyMMdd-HHmmss') + '_' +
+                  (String(p.name || 'guest').replace(/[\\/:*?"<>|]/g, '').slice(0, 30) || 'guest') + '_' + id + (png ? '.png' : '.jpg');
+    const file = getPhotoFolder_().createFile(Utilities.newBlob(bytes, png ? 'image/png' : 'image/jpeg', fname));
+    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+    s.appendRow([new Date(ts), clean_(p.name).slice(0, 60), '=IMAGE("' + thumbUrl_(file.getId(), 300) + '")', file.getUrl(), S_PENDING,
+                 p.src === 'upload' ? 'เลือกจากเครื่อง' : 'ถ่ายในงาน', clean_(p.filter).slice(0, 20),
+                 String(p.rsvpId || '').replace(/[^\w-]/g, '').slice(0, 40), String(p.dev || '').replace(/[^\w-]/g, '').slice(0, 20), id]);
+    const r = s.getLastRow();
+    s.getRange(r, 5).setDataValidation(statusRule_());
+    s.setRowHeight(r, 110);
+    return json_({ ok: true });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function getPhotoFolder_() {
+  const it = DriveApp.getFoldersByName(PHOTO_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(PHOTO_FOLDER);
 }
 
 /* ================= บันทึกการใช้งาน (แท็บ "บันทึก") ================= */
