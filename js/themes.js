@@ -147,7 +147,7 @@
       main.appendChild(el('div','t3-date','SAT · 19 · DEC · 2026'));
       if(date) main.appendChild(el('div','t3-date-th',date));
       logo.before(t);
-      var ob=document.getElementById('openBtn'); if(ob){ ob.dataset.t3orig=ob.textContent; ob.textContent='รับตั๋ว · เปิดคำเชิญ'; }
+      var ob=document.getElementById('openBtn'); if(ob){ ob.dataset.t3orig=ob.textContent; ob.innerHTML='<span style="white-space:nowrap">รับตั๋ว · เปิดคำเชิญ</span> <span style="white-space:nowrap">· ร่วมอวยพร</span>'; }
     }
     // กำหนดการ → บอร์ด SHOWTIMES (รอบฉาย) (อ่านจากรายการเดิม — แก้กำหนดการที่ <ol class="timeline"> ที่เดียว)
     var ol=document.querySelector('ol.timeline');

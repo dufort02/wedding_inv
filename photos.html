@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<!--
+  Guest Cam — แขกถ่ายรูปในงาน ส่งเข้า Google Drive ของบ่าวสาว (เข้าแบบพิมพ์ลิงก์/สแกน QR — ยังไม่มีลิงก์จากการ์ดเชิญ)
+  • แตะรูปกล้อง → เปิดกล้องในหน้าเว็บ · ฟิลเตอร์ PREMIERE / SEPIA / ขาวดำ / ไม่ใส่ + วันที่มุมรูปแบบกล้องฟิล์ม
+  • กล้องในเว็บเปิดไม่ได้ (เช่น เปิดในแอป LINE/IG) → ใช้กล้องปกติของมือถือแทน
+  • "เลือกรูปจากเครื่อง" ส่งรูปเดิม (ย่อขนาด) · ฟิล์ม 27 ภาพต่อเครื่อง (นับรวมทั้งถ่ายและเลือก)
+  • ย่อรูปก่อนส่ง (ด้านยาว 1600px) — การวาดลง canvas ใหม่ ลบข้อมูล GPS/EXIF ออกทั้งหมด
+  • รูปเก็บในเครื่องก่อน (IndexedDB) แล้วส่งทีละรูป เน็ตหลุด/ปิดหน้าไป เปิดใหม่ส่งต่อให้เอง
+  • ต้องใช้ Code.gs เวอร์ชัน 9 ขึ้นไป (ต่ำกว่านั้น รูปรอในเครื่อง ไม่ส่ง)
+  • ?endpoint=<URL /exec> ใช้แทนค่าจาก index.html · ?test = ไม่ส่งจริง
+-->
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F3ECE0">
+<title>Guest Cam — PALIDA &amp; PACHAYA</title>
+<script src="js/gate.js"></script>
+<link rel="icon" type="image/png" href="images/favicon.png">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600;700&family=Fredoka:wght@500;600;700&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F3ECE0; --card:#FFFDF8; --red:#C23B3B; --red-deep:#9F2C2E; --red-soft:#B5504C; --ink:#3B2A26; --muted:#8A6B62;
+  --gold:#D9A441; --film:#231B19; --stamp:#FF8A1F;
+  --script:'Dancing Script','Mali',cursive; --body:'Mali',sans-serif; --disp:'Fredoka','Mali',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:var(--body);color:var(--red-soft);background-color:var(--paper);min-height:100vh;min-height:100dvh;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .22 0 0 0 .16 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input{font-family:inherit}
+.wrap{max-width:460px;margin:0 auto;padding:18px 16px calc(40px + env(safe-area-inset-bottom))}
+
+/* ---------- หัว ---------- */
+.top{text-align:center}
+.top a{display:inline-block}
+.top img{height:74px;width:auto}
+.top h1{font-family:var(--script);color:var(--red);font-size:3rem;line-height:1;margin-top:2px}
+.top p{font-size:.92rem;margin-top:4px}
+.pill{display:inline-block;font:600 .68rem var(--disp);letter-spacing:.26em;color:var(--red);border:1.6px solid var(--red);border-radius:4px;padding:3px 9px 2px;margin-top:10px}
+
+/* ---------- แขก ---------- */
+.who{display:flex;align-items:center;gap:12px;background:var(--card);border:1.6px solid rgba(194,59,59,.25);border-radius:16px;padding:10px 14px;margin-top:16px}
+.who .av{width:52px;height:52px;border-radius:50%;background:#F6E3DC;flex:none;overflow:hidden;display:grid;place-items:center}
+.who .av img{width:100%;height:100%;object-fit:cover;object-position:50% 18%}
+.who .av svg{width:28px;height:28px;color:var(--red-soft)}
+.who .t{flex:1;min-width:0}
+.who small{display:block;font-size:.75rem;color:var(--muted)}
+.who b{display:block;color:var(--red);font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who input{width:100%;font-size:1rem;padding:7px 10px;border:1.6px solid rgba(194,59,59,.35);border-radius:10px;background:#fff;color:var(--ink)}
+.who input:focus{outline:2px solid var(--red);outline-offset:1px}
+.who .edit{font-size:.78rem;color:var(--red);text-decoration:underline;flex:none;padding:6px}
+
+/* ---------- ปุ่มกล้องใหญ่ ---------- */
+.shoot{display:block;width:100%;margin:22px auto 0;text-align:center}
+.shoot .cam{display:block;width:min(250px,70vw);margin:0 auto;filter:drop-shadow(0 12px 18px rgba(120,40,30,.22));transition:transform .15s}
+.shoot:active .cam{transform:scale(.96)}
+.shoot:focus-visible{outline:none}.shoot:focus-visible .cam{outline:3px dashed var(--red);outline-offset:6px;border-radius:20px}
+.shoot .lbl{display:inline-block;margin-top:10px;font:700 1.15rem var(--body);color:#fff;background:var(--red);border-radius:999px;padding:10px 26px;box-shadow:0 4px 0 var(--red-deep)}
+.shoot[disabled]{cursor:default;opacity:.55}
+
+/* ---------- ฟิล์ม ---------- */
+.film{margin:22px 0 0;background:var(--film);border-radius:6px;padding:12px 10px;color:#F3ECE0;position:relative}
+.film:before,.film:after{content:"";position:absolute;left:8px;right:8px;height:6px;background:repeating-linear-gradient(90deg,#F3ECE0 0 8px,transparent 8px 16px);opacity:.85;border-radius:1px}
+.film:before{top:3px}.film:after{bottom:3px}
+.film .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 6px}
+.film .left{font:600 .72rem var(--disp);letter-spacing:.2em;opacity:.8}
+.film .n{font:700 1.5rem var(--disp);letter-spacing:.04em}
+.film .n small{font-size:.9rem;opacity:.7}
+.film .bar{height:6px;background:rgba(243,236,224,.18);border-radius:3px;margin:0 6px 4px;overflow:hidden}
+.film .bar i{display:block;height:100%;background:var(--gold);border-radius:3px;transition:width .4s}
+
+.alt{display:flex;justify-content:center;margin-top:14px}
+.btn2{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:.95rem;color:var(--red);border:1.8px solid var(--red);border-radius:999px;padding:9px 18px;background:rgba(255,253,248,.9)}
+.btn2 svg{width:20px;height:20px}
+.btn2[disabled]{opacity:.5;cursor:default}
+
+.status{text-align:center;font-size:.85rem;margin-top:12px;min-height:1.3em;color:var(--muted)}
+.status.warn{color:var(--red)}
+.hint{font-size:.8rem;background:#FFF3D6;color:#7A5A2A;border-radius:12px;padding:10px 12px;margin-top:14px;line-height:1.5}
+
+/* ---------- ม้วนของฉัน ---------- */
+.sec{margin-top:24px}
+.sec h2{font:600 .74rem var(--disp);letter-spacing:.24em;color:var(--red);margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+.sec h2 span{font:500 .78rem var(--body);letter-spacing:0;color:var(--muted)}
+.roll{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.roll button{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#E9DCCB}
+.roll img{width:100%;height:100%;object-fit:cover;display:block}
+.roll .st{position:absolute;right:3px;bottom:3px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:rgba(255,253,248,.95);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.roll .st svg{width:13px;height:13px}
+.roll .st.ok{color:#3C8A4C}.roll .st.wait{color:var(--gold)}
+.empty{font-size:.85rem;color:var(--muted);text-align:center;padding:14px;border:1.6px dashed rgba(194,59,59,.25);border-radius:12px}
+
+/* ---------- ล้างฟิล์ม ---------- */
+.dev{margin-top:24px;background:var(--card);border:1.6px solid rgba(194,59,59,.25);border-radius:16px;padding:16px;text-align:center}
+.dev .k{font:700 .78rem var(--disp);letter-spacing:.3em;color:var(--red)}
+.dev .k i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:6px;vertical-align:1px;animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.2}}
+.dev p{font-size:.88rem;margin-top:6px}
+.dev .cd{font:700 1.3rem var(--disp);color:var(--ink);margin-top:6px;letter-spacing:.04em}
+
+/* ---------- กล้อง ---------- */
+.camv{position:fixed;inset:0;z-index:20;background:#120D0C;color:#F3ECE0;display:grid;grid-template-rows:auto 1fr auto auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.camv .bar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(243,236,224,.12)}
+.ib svg{width:22px;height:22px}
+.camv .cnt{font:700 1rem var(--disp);letter-spacing:.12em;background:rgba(243,236,224,.12);border-radius:999px;padding:6px 14px}
+.vf{position:relative;min-height:0;display:grid;place-items:center;overflow:hidden;margin:0 10px;border-radius:6px}
+.vf video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.vf video.mirror{transform:scaleX(-1)}
+.vf .vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.45) 100%);opacity:0;transition:opacity .2s}
+.vf.f-premiere .vig,.vf.f-sepia .vig,.vf.f-bw .vig{opacity:1}
+.vf .corner{position:absolute;width:26px;height:26px;border:2.5px solid rgba(243,236,224,.85);pointer-events:none}
+.vf .c1{left:14px;top:14px;border-right:0;border-bottom:0}.vf .c2{right:14px;top:14px;border-left:0;border-bottom:0}
+.vf .c3{left:14px;bottom:14px;border-right:0;border-top:0}.vf .c4{right:14px;bottom:14px;border-left:0;border-top:0}
+.vf .stampP{position:absolute;right:26px;bottom:24px;font:700 15px 'Courier New',monospace;color:var(--stamp);text-shadow:0 0 6px rgba(255,120,20,.8);letter-spacing:.06em;pointer-events:none}
+.vf .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.vf .flash.go{animation:flash .35s ease-out}
+@keyframes flash{0%{opacity:.9}100%{opacity:0}}
+.vf .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:.95rem;line-height:1.6}
+.filters{display:flex;gap:8px;justify-content:center;padding:12px 10px 4px;flex-wrap:wrap}
+.filters button{font:600 .74rem var(--disp);letter-spacing:.16em;padding:7px 12px;border-radius:999px;border:1.5px solid rgba(243,236,224,.35);color:#F3ECE0}
+.filters button.on{background:#F3ECE0;color:var(--film);border-color:#F3ECE0}
+.ctrls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px 22px 16px}
+.last{width:54px;height:54px;border-radius:10px;overflow:hidden;background:rgba(243,236,224,.12);justify-self:start;border:2px solid rgba(243,236,224,.6)}
+.last img{width:100%;height:100%;object-fit:cover;display:block}
+.shutter{width:78px;height:78px;border-radius:50%;border:4px solid #F3ECE0;display:grid;place-items:center}
+.shutter i{display:block;width:62px;height:62px;border-radius:50%;background:#F3ECE0;transition:transform .1s}
+.shutter:active i{transform:scale(.88)}
+.shutter[disabled]{opacity:.35;cursor:default}
+.ctrls .flip{justify-self:end}
+
+/* ---------- ดูรูป ---------- */
+.viewer{position:fixed;inset:0;z-index:30;background:rgba(18,13,12,.94);display:grid;grid-template-rows:1fr auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))}
+.viewer img{max-width:100%;max-height:100%;margin:auto;display:block;object-fit:contain;min-height:0;align-self:center;justify-self:center;border-radius:4px}
+.viewer .act{display:flex;justify-content:center;gap:10px;padding-top:12px}
+.viewer .act button,.viewer .act a{font:600 .95rem var(--body);color:#F3ECE0;border:1.6px solid rgba(243,236,224,.6);border-radius:999px;padding:9px 18px;text-decoration:none}
+.viewer .info{text-align:center;color:#d9cfc2;font-size:.8rem;padding-top:8px}
+
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:.9rem;opacity:0;transition:.25s;z-index:40;pointer-events:none;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+body.camon{overflow:hidden}
+</style>
+</head>
+<body>
+<main class="wrap" id="home">
+  <header class="top">
+    <a href="index.html" aria-label="การ์ดเชิญ Palida &amp; Pachaya"><img src="images/logo.png" alt="Palida &amp; Pachaya" width="900" height="652"></a>
+    <h1>Guest Cam</h1>
+    <p>ถ่ายรูปในงาน ส่งตรงถึงบ่าวสาว</p>
+    <span class="pill">PALIDA &amp; PACHAYA · 19.12.2569</span>
+  </header>
+
+  <div class="who" id="who">
+    <div class="av" id="whoAv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div>
+    <div class="t" id="whoView" hidden><small>ช่างภาพวันนี้</small><b id="whoName"></b></div>
+    <div class="t" id="whoEdit"><small>ชื่อของคุณ (ไม่บังคับ)</small><input id="nameIn" maxlength="40" autocomplete="nickname" placeholder="ชื่อเล่น เช่น แพร"></div>
+    <button class="edit" id="whoBtn" type="button" hidden>แก้ชื่อ</button>
+  </div>
+
+  <button class="shoot" id="shoot" type="button" aria-label="เปิดกล้อง">
+    <svg class="cam" viewBox="0 0 260 190" aria-hidden="true">
+      <rect x="22" y="22" width="74" height="24" rx="6" fill="#3B2A26"/>
+      <rect x="168" y="14" width="52" height="30" rx="6" fill="#3B2A26"/>
+      <rect x="180" y="20" width="28" height="16" rx="3" fill="#8FB6C9"/>
+      <rect x="8" y="38" width="244" height="142" rx="22" fill="#C23B3B"/>
+      <rect x="8" y="38" width="244" height="40" rx="22" fill="#9F2C2E"/>
+      <rect x="8" y="62" width="244" height="16" fill="#9F2C2E"/>
+      <rect x="8" y="94" width="244" height="58" fill="#3B2A26" opacity=".9"/>
+      <g fill="#F3ECE0" opacity=".55">
+        <rect x="16" y="100" width="10" height="7" rx="1.5"/><rect x="32" y="100" width="10" height="7" rx="1.5"/><rect x="16" y="139" width="10" height="7" rx="1.5"/><rect x="32" y="139" width="10" height="7" rx="1.5"/>
+        <rect x="218" y="100" width="10" height="7" rx="1.5"/><rect x="234" y="100" width="10" height="7" rx="1.5"/><rect x="218" y="139" width="10" height="7" rx="1.5"/><rect x="234" y="139" width="10" height="7" rx="1.5"/>
+      </g>
+      <circle cx="130" cy="112" r="58" fill="#F3ECE0"/>
+      <circle cx="130" cy="112" r="48" fill="#3B2A26"/>
+      <circle cx="130" cy="112" r="34" fill="#1E1614"/>
+      <circle cx="130" cy="112" r="20" fill="#2F4A5A"/>
+      <circle cx="120" cy="102" r="7" fill="#fff" opacity=".7"/>
+      <circle cx="143" cy="121" r="3" fill="#fff" opacity=".4"/>
+      <circle cx="58" cy="60" r="7" fill="#D9A441"/>
+      <text x="222" y="70" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="12" fill="#F3ECE0" letter-spacing="1.5">P&amp;P</text>
+    </svg>
+    <span class="lbl" id="shootLbl">แตะเพื่อเปิดกล้อง</span>
+  </button>
+
+  <div class="film" aria-live="polite">
+    <div class="row"><span class="left">FILM · ISO 1912</span><span class="n" id="left">27 <small>/ 27 ภาพ</small></span></div>
+    <div class="bar"><i id="leftBar" style="width:100%"></i></div>
+  </div>
+
+  <div class="alt">
+    <button class="btn2" id="pickBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>เลือกรูปจากเครื่อง</button>
+  </div>
+  <input type="file" id="pickIn" accept="image/*" multiple hidden>
+  <input type="file" id="nativeIn" accept="image/*" capture="environment" hidden>
+
+  <p class="status" id="status" role="status"></p>
+  <p class="hint" id="inapp" hidden>เปิดจากในแอป (LINE / IG / Facebook) กล้องในหน้านี้อาจเปิดไม่ได้ — ถ้าไม่ขึ้น แตะ ⋯ มุมขวาบน แล้วเลือก "เปิดในเบราว์เซอร์" (Safari / Chrome) หรือกดถ่ายต่อได้เลย ระบบจะใช้กล้องปกติของมือถือแทน</p>
+
+  <section class="sec">
+    <h2>ม้วนของฉัน <span id="rollInfo"></span></h2>
+    <div class="roll" id="roll"></div>
+    <p class="empty" id="rollEmpty">ยังไม่มีรูป — ถ่ายรูปแรกของงานกันเลย</p>
+  </section>
+
+  <section class="dev">
+    <div class="k" id="devK"><i></i>NOW DEVELOPING</div>
+    <p id="devP">รูปจากแขกทุกคนรวมเป็นอัลบั้ม <b>Guest's Cut</b><br>ล้างฟิล์มเสร็จ 20 ธ.ค. 2569 · 09:00 น.</p>
+    <div class="cd" id="devCd"></div>
+  </section>
+</main>
+
+<div class="camv" id="camv" hidden role="dialog" aria-label="กล้อง">
+  <div class="bar">
+    <button class="ib" id="camClose" type="button" aria-label="ปิดกล้อง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <span class="cnt" id="camCnt">27 / 27</span>
+    <span style="width:44px"></span>
+  </div>
+  <div class="vf f-premiere" id="vf">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="vig"></div>
+    <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+    <span class="stampP" id="stampP"></span>
+    <div class="flash" id="flash"></div>
+    <div class="msg" id="camMsg" hidden></div>
+  </div>
+  <div class="filters" id="filters" role="radiogroup" aria-label="ฟิลเตอร์">
+    <button type="button" data-f="premiere">PREMIERE</button>
+    <button type="button" data-f="sepia">SEPIA</button>
+    <button type="button" data-f="bw">ขาวดำ</button>
+    <button type="button" data-f="none">ไม่ใส่</button>
+  </div>
+  <div class="ctrls">
+    <button class="last" id="last" type="button" aria-label="ดูรูปล่าสุด"></button>
+    <button class="shutter" id="shutter" type="button" aria-label="ถ่ายรูป"><i></i></button>
+    <button class="ib flip" id="flip" type="button" aria-label="สลับกล้องหน้า/หลัง"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2"/><path d="M14.5 9.5v1.7h-1.7M9.5 16.5v-1.7h1.7"/></svg></button>
+  </div>
+</div>
+
+<div class="viewer" id="viewer" hidden role="dialog" aria-label="ดูรูป">
+  <img id="vImg" alt="">
+  <div>
+    <div class="act"><a id="vSave" download>บันทึกลงเครื่อง</a><button id="vClose" type="button">ปิด</button></div>
+    <div class="info" id="vInfo"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  var LIMIT=27, MAX_SIDE=1600, JPG_Q=0.86, MIN_VERSION=9;
+  var ALBUM_OPEN=new Date('2026-12-20T09:00:00+07:00').getTime();
+  var KEY='pp_cam_v1', EP_KEY='pp_cam_ep';
+  var TEST=/[?&]test(=|&|$)/.test(location.search);
+  function $(s){ return document.querySelector(s); }
+  function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+
+  var toastT;
+  function toast(m){ var t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(function(){ t.classList.remove('show'); },2800); }
+
+  /* ---------- เครื่องนี้: ชื่อ / ตัวละคร / รหัส ---------- */
+  var st=lsGet(KEY)||{}; if(!st.dev){ st.dev=Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+  if(!st.f) st.f='premiere';
+  var guest=lsGet('wedding_guest_v1'), rsvp=lsGet('wedding_rsvp_v1'), rid=''; try{ rid=localStorage.getItem('wedding_rsvp_id')||''; }catch(e){}
+  if(!st.name) st.name=(rsvp&&rsvp.name)||(guest&&guest.name)||'';
+  lsSet(KEY,st);
+  function save(){ lsSet(KEY,st); }
+
+  var av=guest&&(guest.thumb||guest.img);
+  if(av){ var im=new Image(); im.alt=''; im.src=av; im.onload=function(){ $('#whoAv').innerHTML=''; $('#whoAv').appendChild(im); }; }
+  function showWho(edit){
+    var has=!!st.name && !edit;
+    $('#whoView').hidden=!has; $('#whoEdit').hidden=has; $('#whoBtn').hidden=!has;
+    $('#whoName').textContent=st.name; if(!has){ $('#nameIn').value=st.name||''; }
+  }
+  $('#whoBtn').addEventListener('click',function(){ showWho(true); $('#nameIn').focus(); });
+  $('#nameIn').addEventListener('change',function(){ st.name=this.value.trim().slice(0,40); save(); });
+  $('#nameIn').addEventListener('keydown',function(e){ if(e.key==='Enter'){ this.blur(); st.name=this.value.trim().slice(0,40); save(); showWho(false); } });
+  $('#nameIn').addEventListener('blur',function(){ st.name=this.value.trim().slice(0,40); save(); if(st.name) showWho(false); });
+  showWho(false);
+
+  var inApp=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|TikTok/i.test(navigator.userAgent);
+  $('#inapp').hidden=!inApp;
+
+  /* ---------- ที่เก็บรูปในเครื่อง (IndexedDB · ใช้หน่วยความจำแทนถ้าเปิดไม่ได้) ---------- */
+  var shots=[], db=null;
+  function idb(){
+    return new Promise(function(res){
+      try{
+        var rq=indexedDB.open('pp_guestcam',1);
+        rq.onupgradeneeded=function(){ rq.result.createObjectStore('shots',{keyPath:'id'}); };
+        rq.onsuccess=function(){ db=rq.result; res(); };
+        rq.onerror=function(){ res(); };
+      }catch(e){ res(); }
+    });
+  }
+  function dbAll(){ return new Promise(function(res){ if(!db) return res([]); try{ var r=db.transaction('shots').objectStore('shots').getAll(); r.onsuccess=function(){ res(r.result||[]); }; r.onerror=function(){ res([]); }; }catch(e){ res([]); } }); }
+  function dbPut(s){ return new Promise(function(res){ if(!db) return res(); try{ var tx=db.transaction('shots','readwrite'); tx.objectStore('shots').put(s); tx.oncomplete=function(){ res(); }; tx.onerror=function(){ res(); }; }catch(e){ res(); } }); }
+
+  /* ---------- นับฟิล์ม / ม้วนของฉัน ---------- */
+  function left(){ return Math.max(0,LIMIT-shots.length); }
+  function renderCount(){
+    var n=left();
+    $('#left').innerHTML=n+' <small>/ '+LIMIT+' ภาพ</small>';
+    $('#leftBar').style.width=(n/LIMIT*100)+'%';
+    $('#camCnt').textContent=n+' / '+LIMIT;
+    $('#shutter').disabled=n===0; $('#pickBtn').disabled=n===0;
+    $('#shootLbl').textContent= n===0 ? 'ฟิล์มหมดแล้ว ขอบคุณนะ' : 'แตะเพื่อเปิดกล้อง';
+    $('#shoot').disabled=n===0;
+  }
+  var urls={};
+  function urlOf(s){ if(!urls[s.id]) urls[s.id]=URL.createObjectURL(s.blob); return urls[s.id]; }
+  var ICON_OK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var ICON_WAIT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></svg>';
+  function renderRoll(){
+    var r=$('#roll'); r.innerHTML='';
+    shots.slice().sort(function(a,b){ return b.ts-a.ts; }).forEach(function(s){
+      var b=document.createElement('button'); b.type='button'; b.setAttribute('aria-label','ดูรูป');
+      b.innerHTML='<img alt="" src="'+(s.thumb||urlOf(s))+'"><span class="st '+(s.sent?'ok':'wait')+'" title="'+(s.sent?'ส่งแล้ว':'รอส่ง')+'">'+(s.sent?ICON_OK:ICON_WAIT)+'</span>';
+      b.addEventListener('click',function(){ openViewer(s); }); r.appendChild(b);
+    });
+    $('#rollEmpty').hidden=shots.length>0;
+    var sent=shots.filter(function(s){ return s.sent; }).length;
+    $('#rollInfo').textContent= shots.length ? ('ส่งแล้ว '+sent+'/'+shots.length) : '';
+    var l=shots.slice().sort(function(a,b){ return b.ts-a.ts; })[0];
+    $('#last').innerHTML= l ? '<img alt="" src="'+(l.thumb||urlOf(l))+'">' : '';
+    renderCount();
+  }
+
+  /* ---------- ดูรูปเต็มจอ (เห็นรูปที่ถ่ายได้ทันที) ---------- */
+  function openViewer(s){
+    $('#vImg').src=urlOf(s); $('#vSave').href=urlOf(s); $('#vSave').download='guestcam_'+s.id+'.jpg';
+    var d=new Date(s.ts);
+    $('#vInfo').textContent=(s.sent?'ส่งถึงบ่าวสาวแล้ว':'รอส่ง — จะส่งให้เองเมื่อมีเน็ต')+' · '+d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น.';
+    $('#viewer').hidden=false;
+  }
+  $('#vClose').addEventListener('click',function(){ $('#viewer').hidden=true; });
+  $('#viewer').addEventListener('click',function(e){ if(e.target===this||e.target.id==='vImg') this.hidden=true; });
+  $('#last').addEventListener('click',function(){ var l=shots.slice().sort(function(a,b){ return b.ts-a.ts; })[0]; if(l) openViewer(l); });
+
+  /* ---------- ฟิลเตอร์ ---------- */
+  var CSSF={premiere:'sepia(.22) saturate(1.18) contrast(1.06) brightness(1.04)',sepia:'sepia(.85) contrast(1.06) brightness(1.02)',bw:'grayscale(1) contrast(1.18)',none:''};
+  function setFilter(f){
+    st.f=f; save();
+    Array.prototype.forEach.call(document.querySelectorAll('#filters button'),function(b){ var on=b.dataset.f===f; b.classList.toggle('on',on); b.setAttribute('aria-checked',on); b.setAttribute('role','radio'); });
+    $('#vf').className='vf f-'+f; $('#video').style.filter=CSSF[f];
+    $('#stampP').hidden=f==='none';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#filters button'),function(b){ b.addEventListener('click',function(){ setFilter(b.dataset.f); }); });
+
+  function clamp(v){ return v<0?0:v>255?255:v; }
+  // ทำฟิลเตอร์ในพิกเซลเอง (ctx.filter ใช้ไม่ได้ใน Safari บางรุ่น) — โทนหนัง + ขอบมืด + เกรน
+  function applyFilter(c,f){
+    if(f==='none') return;
+    var x=c.getContext('2d'), W=c.width, H=c.height, d=x.getImageData(0,0,W,H), p=d.data;
+    var cx=W/2, cy=H/2, md=Math.sqrt(cx*cx+cy*cy), vs= f==='premiere'?0.38:0.45, gr= f==='bw'?16:11;
+    for(var y=0;y<H;y++){
+      var dy=(y-cy)*(y-cy);
+      for(var xx=0;xx<W;xx++){
+        var i=(y*W+xx)*4, r=p[i], g=p[i+1], b=p[i+2], R, G, B;
+        if(f==='premiere'){
+          R=r*1.06+10; G=g*1.0+4; B=b*0.86+6;                        // อุ่น + ยกดำให้ซีดนิด ๆ
+          var l=(R+G+B)/3; R=l+(R-l)*1.1; G=l+(G-l)*1.1; B=l+(B-l)*1.1;
+          R=(R-128)*1.05+128; G=(G-128)*1.05+128; B=(B-128)*1.05+128;
+        } else if(f==='sepia'){
+          R=r*.393+g*.769+b*.189; G=r*.349+g*.686+b*.168; B=r*.272+g*.534+b*.131;
+          R=R*0.92+12; G=G*0.92+8; B=B*0.92+4;
+        } else {
+          var L=r*.299+g*.587+b*.114; L=(L-128)*1.18+128; R=G=B=L;
+        }
+        var dx=xx-cx, v=1-vs*Math.pow(Math.sqrt(dx*dx+dy)/md,2.2), n=(Math.random()-.5)*gr;
+        p[i]=clamp(R*v+n); p[i+1]=clamp(G*v+n); p[i+2]=clamp(B*v+n);
+      }
+    }
+    x.putImageData(d,0,0);
+  }
+  function stampText(t){ var d=new Date(t); function z(n){ return ('0'+n).slice(-2); } return "'"+z(d.getFullYear()%100)+' '+z(d.getMonth()+1)+' '+z(d.getDate()); }
+  function drawStamp(c,t){
+    var x=c.getContext('2d'), s=Math.round(Math.min(c.width,c.height)*0.045), txt=stampText(t);
+    x.save(); x.font='bold '+s+'px "Courier New",monospace'; x.textAlign='right'; x.textBaseline='alphabetic';
+    var px=c.width-Math.round(s*1.4), py=c.height-Math.round(s*1.1);
+    x.shadowColor='rgba(255,110,10,.85)'; x.shadowBlur=s*0.45; x.fillStyle='#FF8A1F'; x.fillText(txt,px,py);
+    x.shadowBlur=0; x.fillStyle='rgba(255,200,140,.55)'; x.fillText(txt,px,py); x.restore();
+  }
+  function toBlob(c){ return new Promise(function(res){ if(c.toBlob) c.toBlob(function(b){ res(b); },'image/jpeg',JPG_Q); else { var u=c.toDataURL('image/jpeg',JPG_Q), bin=atob(u.split(',')[1]), a=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); res(new Blob([a],{type:'image/jpeg'})); } }); }
+  function thumbOf(c){ var s=200, t=document.createElement('canvas'), k=Math.max(s/c.width,s/c.height); t.width=t.height=s; var x=t.getContext('2d'); x.drawImage(c,(s-c.width*k)/2,(s-c.height*k)/2,c.width*k,c.height*k); return t.toDataURL('image/jpeg',0.7); }
+  function fit(w,h){ var k=Math.min(1,MAX_SIDE/Math.max(w,h)); return [Math.round(w*k),Math.round(h*k)]; }
+
+  function addShot(c,src,f){
+    var ts=Date.now(), id=ts.toString(36)+Math.random().toString(36).slice(2,7);
+    return toBlob(c).then(function(blob){
+      var s={id:id,ts:ts,src:src,f:f||'none',blob:blob,thumb:thumbOf(c),sent:false};
+      shots.push(s); return dbPut(s).then(function(){ renderRoll(); pump(); return s; });
+    });
+  }
+
+  /* ---------- กล้องในหน้าเว็บ ---------- */
+  var stream=null, facing='environment', busy=false;
+  function stopCam(){ if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); stream=null; } }
+  function startCam(){
+    stopCam(); $('#camMsg').hidden=true;
+    var v=$('#video');
+    return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1920}}})
+      .then(function(s){ stream=s; v.srcObject=s; v.classList.toggle('mirror',facing==='user'); return v.play().catch(function(){}); });
+  }
+  function canWebCam(){ return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext!==false; }
+  function openCam(){
+    if(left()===0){ toast('ฟิล์มหมดแล้ว ขอบคุณที่ช่วยเก็บภาพนะ'); return; }
+    if(!canWebCam()){ $('#nativeIn').click(); return; }
+    $('#camv').hidden=false; document.body.classList.add('camon'); $('#stampP').textContent=stampText(Date.now());
+    setFilter(st.f);
+    startCam().catch(function(err){
+      // ไม่ได้รับอนุญาต / เปิดในแอปที่ไม่รองรับ → ใช้กล้องปกติของมือถือ
+      stopCam(); $('#camv').hidden=true; document.body.classList.remove('camon');
+      var denied=err && (err.name==='NotAllowedError'||err.name==='SecurityError');
+      toast(denied?'ไม่ได้อนุญาตกล้อง — ใช้กล้องของมือถือแทน':'เปิดกล้องในหน้าเว็บไม่ได้ — ใช้กล้องของมือถือแทน');
+      setTimeout(function(){ $('#nativeIn').click(); },350);
+    });
+  }
+  function closeCam(){ stopCam(); $('#camv').hidden=true; document.body.classList.remove('camon'); }
+  $('#shoot').addEventListener('click',openCam);
+  $('#camClose').addEventListener('click',closeCam);
+  $('#flip').addEventListener('click',function(){ facing= facing==='user'?'environment':'user'; startCam().catch(function(){ facing= facing==='user'?'environment':'user'; startCam().catch(function(){}); toast('สลับกล้องไม่ได้'); }); });
+  document.addEventListener('visibilitychange',function(){ if(document.hidden) stopCam(); else if(!$('#camv').hidden) startCam().catch(function(){}); });
+
+  $('#shutter').addEventListener('click',function(){
+    var v=$('#video'); if(busy||!v.videoWidth||left()===0) return;
+    busy=true; var fl=$('#flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+    try{ navigator.vibrate && navigator.vibrate(25); }catch(e){}
+    var wh=fit(v.videoWidth,v.videoHeight), c=document.createElement('canvas'); c.width=wh[0]; c.height=wh[1];
+    var x=c.getContext('2d'); if(facing==='user'){ x.translate(c.width,0); x.scale(-1,1); } x.drawImage(v,0,0,c.width,c.height); x.setTransform(1,0,0,1,0,0);
+    var f=st.f;
+    setTimeout(function(){   // ปล่อยให้แสงแฟลชขึ้นก่อน แล้วค่อยแต่งรูป
+      applyFilter(c,f); if(f!=='none') drawStamp(c,Date.now());
+      addShot(c,'cam',f).then(function(){ busy=false; if(left()===0){ toast('ภาพสุดท้ายของม้วนแล้ว ขอบคุณนะ'); } },function(){ busy=false; toast('บันทึกรูปไม่ได้ ลองอีกครั้ง'); });
+    },30);
+  });
+
+  /* ---------- รูปจากไฟล์ (กล้องปกติของมือถือ / เลือกจากเครื่อง) ---------- */
+  function loadImg(file){
+    if(window.createImageBitmap) return createImageBitmap(file,{imageOrientation:'from-image'}).catch(function(){ return viaImg(file); });
+    return viaImg(file);
+  }
+  function viaImg(file){ return new Promise(function(res,rej){ var u=URL.createObjectURL(file), i=new Image(); i.onload=function(){ res(i); }; i.onerror=rej; i.src=u; }); }
+  function fromFile(file,src,f){
+    return loadImg(file).then(function(img){
+      var w=img.naturalWidth||img.width, h=img.naturalHeight||img.height, wh=fit(w,h), c=document.createElement('canvas'); c.width=wh[0]; c.height=wh[1];
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); if(img.close) img.close();
+      if(f && f!=='none'){ applyFilter(c,f); drawStamp(c,Date.now()); }
+      return addShot(c,src,f);
+    });
+  }
+  function takeFiles(list,src,f){
+    var files=Array.prototype.filter.call(list,function(x){ return /^image\//.test(x.type)||/\.(heic|heif|jpe?g|png|webp)$/i.test(x.name); });
+    if(!files.length) return;
+    var n=left(); if(files.length>n){ toast('ฟิล์มเหลือ '+n+' ภาพ — ส่ง '+n+' รูปแรก'); files=files.slice(0,n); }
+    $('#status').textContent='กำลังเตรียมรูป…';
+    var i=0, bad=0;
+    (function next(){
+      if(i>=files.length){ setStatus(); if(bad) toast('เปิดบางรูปไม่ได้ ('+bad+')'); else if(src==='upload') toast('เพิ่ม '+files.length+' รูปแล้ว'); return; }
+      fromFile(files[i++],src,f).catch(function(){ bad++; }).then(next);
+    })();
+  }
+  $('#pickBtn').addEventListener('click',function(){ $('#pickIn').click(); });
+  $('#pickIn').addEventListener('change',function(){ takeFiles(this.files,'upload','none'); this.value=''; });
+  $('#nativeIn').addEventListener('change',function(){ takeFiles(this.files,'cam',st.f||'premiere'); this.value=''; });
+
+  /* ---------- ส่งเข้า Google Drive ---------- */
+  var ep=null, epOK=false, sending=false, wait=4000, timer=null, lastErr='';
+  function getEndpoint(){
+    var q=location.search.match(/[?&]endpoint=([^&]+)/); if(q) return Promise.resolve(decodeURIComponent(q[1]));
+    return fetch('index.html',{cache:'no-store'}).then(function(r){ return r.text(); })
+      .then(function(t){ var m=t.match(/RSVP_ENDPOINT\s*:\s*'([^']*)'/), e=m?m[1]:''; lsSet(EP_KEY,e); return e; })
+      .catch(function(){ return lsGet(EP_KEY)||''; });
+  }
+  function checkVersion(){
+    return fetch(ep+(ep.indexOf('?')<0?'?':'&')+'t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(j){ epOK=Number(j&&j.version)>=MIN_VERSION; if(!epOK) lastErr='old'; return epOK; });
+  }
+  function b64(blob){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split(',')[1]); }; r.onerror=rej; r.readAsDataURL(blob); }); }
+  function upload(s){
+    if(TEST||!ep) return new Promise(function(res){ setTimeout(res,500); });
+    return b64(s.blob).then(function(data){
+      var body=new URLSearchParams({action:'photo',id:s.id,name:st.name||'',rsvpId:rid,dev:st.dev,src:s.src,filter:s.f,ts:String(s.ts),data:data});
+      return fetch(ep,{method:'POST',body:body}).then(function(r){ return r.json(); }).then(function(j){ if(!j||!j.ok) throw new Error((j&&j.error)||'fail'); });
+    });
+  }
+  function setStatus(){
+    var q=shots.filter(function(s){ return !s.sent; }).length, el=$('#status'); el.classList.remove('warn');
+    if(!shots.length){ el.textContent= TEST||(!ep&&ep!==null) ? '(โหมดทดสอบ — ไม่ได้ส่งรูปจริง)' : ''; return; }
+    if(!q){ el.textContent='ส่งถึงบ่าวสาวครบทุกรูปแล้ว ขอบคุณนะ'+(TEST||!ep?' (โหมดทดสอบ)':''); return; }
+    if(lastErr==='old'){ el.textContent='ระบบรับรูปยังไม่เปิด — รูปเก็บไว้ในเครื่องก่อน จะส่งให้เองเมื่อพร้อม'; el.classList.add('warn'); return; }
+    if(!navigator.onLine||lastErr){ el.textContent='ยังไม่มีเน็ต — รอส่ง '+q+' รูป (เปิดหน้านี้ค้างไว้ หรือกลับมาเปิดใหม่ทีหลังก็ได้)'; el.classList.add('warn'); return; }
+    el.textContent='กำลังส่ง… เหลือ '+q+' รูป';
+  }
+  function later(ms){ clearTimeout(timer); timer=setTimeout(pump,ms); }
+  function pump(){
+    if(sending||ep===null) return;
+    var s=shots.filter(function(x){ return !x.sent; }).sort(function(a,b){ return a.ts-b.ts; })[0];
+    setStatus(); if(!s) return;
+    if(!navigator.onLine){ lastErr='net'; setStatus(); return; }
+    sending=true;
+    var ready= (TEST||!ep||epOK) ? Promise.resolve(true) : checkVersion();
+    ready.then(function(ok){
+      if(!ok){ sending=false; setStatus(); later(60000); return; }
+      return upload(s).then(function(){
+        s.sent=true; lastErr=''; wait=4000; sending=false;
+        return dbPut(s).then(function(){ renderRoll(); pump(); });
+      });
+    }).catch(function(){
+      sending=false; lastErr='net'; setStatus(); later(wait); wait=Math.min(wait*2,60000);
+    });
+  }
+  window.addEventListener('online',function(){ lastErr=''; wait=4000; pump(); });
+  window.addEventListener('offline',setStatus);
+
+  /* ---------- นับถอยหลังล้างฟิล์ม ---------- */
+  function tick(){
+    var ms=ALBUM_OPEN-Date.now();
+    if(ms<=0){ $('#devK').innerHTML='FILM DEVELOPED'; $('#devP').innerHTML='ล้างฟิล์มเสร็จแล้ว — อัลบั้ม <b>Guest\'s Cut</b> กำลังจะมาเร็ว ๆ นี้'; $('#devCd').textContent=''; return; }
+    var m=Math.floor(ms/60000), d=Math.floor(m/1440), h=Math.floor(m%1440/60), mm=m%60;
+    $('#devCd').textContent=(d?d+' วัน ':'')+h+' ชม. '+mm+' นาที';
+    setTimeout(tick,30000);
+  }
+
+  /* ---------- เริ่ม ---------- */
+  setFilter(st.f); tick(); renderCount();
+  idb().then(dbAll).then(function(list){
+    shots=list||[]; renderRoll();
+    return getEndpoint();
+  }).then(function(e){ ep=e||''; pump(); setStatus(); });
+})();
+</script>
+</body>
+</html>
