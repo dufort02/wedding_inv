@@ -101,6 +101,17 @@ input,textarea{font-family:inherit}
 .wish-link svg{width:16px;height:16px}
 .wish-link:hover{background:var(--blush)}
 
+/* ---------- โหมดแต่งตัวแทน (index.html?dress / dress.html) ---------- */
+#dressPanel{position:fixed;inset:0;z-index:120;background:rgba(43,42,39,.55);display:grid;place-items:center;padding:20px 16px}
+#dressPanel .dp-card{background:var(--white,#FFFDF8);border-radius:20px;max-width:380px;width:100%;padding:22px 20px 20px;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+#dressPanel img{width:180px;height:180px;object-fit:contain;display:block;margin:0 auto 6px;background:#F6EDE2;border-radius:14px}
+#dressPanel h3{font-family:var(--display);color:var(--red);font-size:1.25rem;margin:6px 0 2px}
+#dressPanel .dp-name{font-weight:700;color:var(--ink,#2B2A27);font-size:1.1rem}
+#dressPanel p{font-size:.9rem;margin:8px 0 0}
+#dressPanel .dp-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+#dressPanel .dp-link{display:inline-block;margin-top:12px;font-size:.85rem;color:var(--red);text-decoration:underline;background:none;border:0;font-family:inherit;cursor:pointer}
+#dressPanel .dp-test{font-size:.72rem;opacity:.6;margin-top:10px}
+
 /* ---------- AVATAR STAGE ---------- */
 #stage{overflow-x:hidden;
   position:fixed;inset:0;z-index:80;background-color:var(--paper);background-image:inherit;
@@ -1379,7 +1390,9 @@ var STORE_KEY = 'wedding_guest_v1';
     catch(e){ try{ var lite=Object.assign({},g,{img:g.thumb}); localStorage.setItem(STORE_KEY, JSON.stringify(lite)); }catch(e2){} }
   }
   // index.html?avatar → โหมดทดสอบตัวละคร: ไม่อ่าน/ไม่บันทึกข้อมูลแขก ไม่ส่งเข้าชีต
-  var AVATAR_TEST = /[?&]avatar(=|&|$)/.test(location.search);
+  // index.html?dress → โหมดแต่งตัวแทน: แต่งตัว + ชื่อ → แท็บ "แต่งตัวแทน" (ไม่ใช้ข้อมูลแขกของการ์ดเชิญในเครื่องนี้ ใช้ร่วมกับโหมดทดสอบ)
+  var DRESS = /[?&]dress(=|&|$)/.test(location.search);
+  var AVATAR_TEST = DRESS || /[?&]avatar(=|&|$)/.test(location.search);
   var guest = AVATAR_TEST ? null : migrateSel(loadGuest());
   if(guest && guest.selV===RENUM_V) saveGuest(guest);
 
@@ -1928,8 +1941,9 @@ var STORE_KEY = 'wedding_guest_v1';
 
   $('#doneBtn').addEventListener('click',function(){
     var name=nameIn.value.trim();
-    if(!name){ $('#nameErr').textContent='ใส่ชื่อก่อนนะ จะได้ขึ้นบนบัตรเชิญ'; nameIn.classList.remove('shake'); void nameIn.offsetWidth; nameIn.classList.add('shake'); nameIn.focus(); return; }
+    if(!name){ $('#nameErr').textContent= DRESS ? 'ใส่ชื่อก่อนนะ บ่าวสาวจะได้รู้ว่าเป็นใคร' : 'ใส่ชื่อก่อนนะ จะได้ขึ้นบนบัตรเชิญ'; nameIn.classList.remove('shake'); void nameIn.offsetWidth; nameIn.classList.add('shake'); nameIn.focus(); return; }
     $('#nameErr').textContent='';
+    if(DRESS){ dressSave(name,this); return; }
     var btn=this, lbl=btn.innerHTML; btn.disabled=true; btn.textContent='กำลังบันทึก...';
     var prevName=guest?guest.name:'';
     Promise.all([compose(600),compose(256)]).then(function(r){
@@ -2067,6 +2081,73 @@ var STORE_KEY = 'wedding_guest_v1';
   }
   applyGuest();
   if(AVATAR_TEST){ cover.classList.add('hide'); openStage(); }   // ข้ามหน้าปก เข้าหน้าแต่งตัวเลย
+
+  /* ---------------- โหมดแต่งตัวแทน (?dress) ----------------
+     ใส่ชื่อ + แต่งตัว → บันทึก → ส่งเข้าแท็บ "แต่งตัวแทน" (Code.gs 10+) → ถาม "ทำตัวต่อไป" / "เสร็จแล้ว"
+     กดบันทึกซ้ำ (ตัวเดิม) = แก้แถวเดิม · จำตัวล่าสุดไว้ใน pp_dress_v1 (แยกจากข้อมูลแขกของการ์ดเชิญ) */
+  var DRESS_KEY='pp_dress_v1', DRESS_MIN_V=10, dressSt=null;
+  function dressLoad(){ try{ return JSON.parse(localStorage.getItem(DRESS_KEY)||'null'); }catch(e){ return null; } }
+  function dressStore(){ try{ if(dressSt) localStorage.setItem(DRESS_KEY,JSON.stringify(dressSt)); else localStorage.removeItem(DRESS_KEY); }catch(e){} }
+  function dressNewId(){ return 'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+  function dressReady(){
+    var ep=CONFIG.RSVP_ENDPOINT; if(!ep) return Promise.resolve('test');
+    return fetch(ep+(ep.indexOf('?')<0?'?':'&')+'t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json(); })
+      .then(function(j){ return (Number(j&&j.version)||0)>=DRESS_MIN_V ? 'ok' : 'old'; });
+  }
+  function dressSave(name,btn){
+    var lbl=btn.innerHTML; btn.disabled=true; btn.textContent='กำลังบันทึก...';
+    if(!dressSt) dressSt={id:dressNewId()};
+    var cfg={sel:Object.assign({},sel),colors:Object.assign({},colors)}, test=false;
+    dressReady().then(function(st){
+      if(st==='old') throw new Error('old');
+      test= st==='test';
+      return Promise.all([compose(AVATAR_UPLOAD),compose(600)]);
+    }).then(function(r){
+      if(!r[0]) throw new Error('img');
+      var send= test ? Promise.resolve({ok:true}) :
+        fetch(CONFIG.RSVP_ENDPOINT,{method:'POST',body:new URLSearchParams({action:'dress',id:dressSt.id,name:name,cfg:JSON.stringify(cfg),png:r[0].split(',')[1]})})
+          .then(function(x){ return x.json(); });
+      return send.then(function(j){
+        if(!j||!j.ok) throw new Error((j&&j.error)||'save');
+        Object.assign(dressSt,{name:name,sel:cfg.sel,colors:cfg.colors,saved:true,done:false,test:test,ts:Date.now()});
+        dressStore(); dressShow(r[1]);
+      });
+    }).catch(function(e){
+      toast(e&&e.message==='old' ? 'ระบบบันทึกยังไม่พร้อม (ต้องอัปเดตสคริปต์เป็นเวอร์ชัน 10)' : 'บันทึกไม่สำเร็จ ตรวจเน็ตแล้วลองอีกครั้งนะ');
+    }).then(function(){ btn.disabled=false; btn.innerHTML=lbl; });
+  }
+  function dressShow(img){
+    var p=$('#dressPanel'); if(!p){ p=document.createElement('div'); p.id='dressPanel'; p.setAttribute('role','dialog'); p.setAttribute('aria-modal','true'); document.body.appendChild(p); }
+    var done=dressSt.done, nm=document.createElement('span'); nm.textContent=dressSt.name;
+    p.innerHTML='<div class="dp-card">'+(img?'<img alt="">':'')+
+      '<div class="dp-name"></div>'+
+      (done ? '<h3>ขอบคุณนะ</h3><p>ตัวละครส่งถึงบ่าวสาวแล้ว เจอกันในวันงาน</p><button type="button" class="dp-link" id="dpEdit">แก้ไขตัวนี้</button> · <button type="button" class="dp-link" id="dpNext2">ทำตัวใหม่</button>'
+            : '<h3>บันทึกแล้ว ✓</h3><p>ทำตัวต่อไปไหม?</p><div class="dp-row"><button type="button" class="btn btn--ghost" id="dpDone">เสร็จแล้ว</button><button type="button" class="btn" id="dpNext">ทำตัวต่อไป</button></div><button type="button" class="dp-link" id="dpEdit">แก้ไขตัวนี้</button>')+
+      (dressSt.test?'<div class="dp-test">(โหมดทดสอบ: ยังไม่ได้เชื่อม Google Sheet)</div>':'')+'</div>';
+    if(img) p.querySelector('img').src=img;
+    p.querySelector('.dp-name').appendChild(nm);
+    p.hidden=false;
+    var q=function(id){ return p.querySelector('#'+id); };
+    if(q('dpDone')) q('dpDone').addEventListener('click',function(){ dressSt.done=true; dressStore(); dressShow(img); });
+    [q('dpNext'),q('dpNext2')].forEach(function(b){ if(b) b.addEventListener('click',dressNext); });
+    q('dpEdit').addEventListener('click',function(){ p.hidden=true; });
+  }
+  function dressNext(){
+    dressSt=null; dressStore();
+    sel=Object.assign({},DEFAULT_SEL); colors={}; nameIn.value=''; renderAll(); buildGrid();
+    $('#dressPanel').hidden=true; $('#stage').scrollTop=0;
+  }
+  if(DRESS){
+    document.title='แต่งตัวละคร — PALIDA & PACHAYA';
+    $('#stageTitle').nextElementSibling.innerHTML='<span class="tn">ใส่ชื่อ แต่งตัวละคร แล้วกดบันทึก — ส่งถึงบ่าวสาวเลย</span><span class="t3">ใส่ชื่อ แต่งตัว แล้วกดบันทึก</span>';
+    $('#doneBtn').innerHTML='<span class="tn">บันทึก</span><span class="t3">บันทึก</span>';
+    var hint=document.querySelector('#stage .stage-hint'); if(hint) hint.textContent='กดบันทึกแล้ว ตัวละครกับชื่อจะส่งถึงบ่าวสาว · แก้แล้วกดบันทึกซ้ำได้';
+    dressSt=dressLoad();
+    if(dressSt && dressSt.sel){
+      sel=Object.assign({},DEFAULT_SEL,dressSt.sel); colors=Object.assign({},dressSt.colors||{}); nameIn.value=dressSt.name||''; renderAll(); buildGrid();
+      if(dressSt.saved) compose(600).then(function(u){ dressShow(u); },function(){ dressShow(''); });
+    }
+  }
 
   /* ---------------- countdown ---------------- */
   var target=new Date(CONFIG.EVENT_DATE).getTime();

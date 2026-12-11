@@ -6,13 +6,15 @@
  * หลังวางโค้ดเวอร์ชันนี้: เลือกฟังก์ชัน setup แล้วกด ▶ เรียกใช้ 1 ครั้ง (อนุญาตสิทธิ์อีเมล)
  * แล้ว ทำให้ใช้งานได้ → จัดการ → แก้ไข → เวอร์ชันใหม่
  */
-const VERSION          = 9;                // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
+const VERSION          = 10;               // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
 const SHEET_NAME       = 'RSVP';
 const SUMMARY_NAME     = 'สรุป';
 const LOG_NAME         = 'บันทึก';         // แท็บบันทึกการใช้งาน (แต่งตัวเสร็จ / กลับมาเปิด / ตอบรับ) — แยกจากตาราง RSVP
 const LOG_EVENTS       = ['แต่งตัวเสร็จ', 'แต่งตัวใหม่', 'กลับมาเปิด'];
 const SAVE_AVATAR      = true;             // true = เก็บรูปตัวละครของแขกลง Google Drive และโชว์ในชีต
 const FOLDER_NAME      = 'Wedding Guest Avatars';
+const DRESS_NAME       = 'แต่งตัวแทน';      // แท็บจากหน้าแต่งตัวอย่างเดียว (dress.html) — แยกจาก RSVP / ไม่นับในสรุป
+const DRESS_FOLDER     = 'Wedding Avatars (แต่งตัวแทน)';
 const PHOTO_NAME       = 'รูปแขก';         // แท็บรูปจาก Guest Cam (photos.html)
 const PHOTO_FOLDER     = 'Wedding Guest Cam';
 const WALL_LIMIT       = 300;              // จำนวนคำอวยพรล่าสุดที่ส่งไปหน้าเว็บ
@@ -39,6 +41,7 @@ const SIDES   = ['เจ้าสาว', 'เจ้าบ่าว', 'ทั้
 function doPost(e) {
   if (e && e.parameter && e.parameter.action === 'log') return log_(e.parameter);
   if (e && e.parameter && e.parameter.action === 'photo') return photo_(e.parameter);
+  if (e && e.parameter && e.parameter.action === 'dress') return dress_(e.parameter);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   let p, status, mode, updated = false;
@@ -105,6 +108,59 @@ function doPost(e) {
   notify_(p, mode, status, updated);
   addLog_(p.name, (updated ? 'แก้คำตอบ: ' : 'ตอบรับ: ') + (p.modeLabel || mode), p.rsvpId, '');
   return json_({ ok: true, status: status, updated: updated });
+}
+
+/* ================= แต่งตัวแทน (dress.html): ชื่อ + รูปตัวละคร + ค่าชุด → แท็บ "แต่งตัวแทน" ================= */
+// บันทึกซ้ำด้วยรหัสเดิม = แก้แถวเดิม (รูปเก่าย้ายลงถังขยะ)
+const DRESS_HEADERS = ['เวลา', 'ชื่อ', 'ตัวละคร', 'ลิงก์รูป', 'ค่าชุด (JSON)', 'รหัส', 'แก้ไขล่าสุด'];
+function dress_(p) {
+  const id = String(p.id || '').replace(/[^\w-]/g, '').slice(0, 40);
+  if (!id || !p.png) return json_({ ok: false, error: 'missing' });
+  if (String(p.png).length > 12 * 1024 * 1024) return json_({ ok: false, error: 'too large' });
+  let cfg = '';
+  try { cfg = JSON.stringify(JSON.parse(String(p.cfg || '').slice(0, 3000))); } catch (err) {}
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let s = ss.getSheetByName(DRESS_NAME);
+    if (!s) {
+      s = ss.insertSheet(DRESS_NAME);
+      s.appendRow(DRESS_HEADERS);
+      s.getRange(1, 1, 1, DRESS_HEADERS.length).setFontWeight('bold');
+      s.setFrozenRows(1); s.setColumnWidth(1, 150); s.setColumnWidth(2, 160); s.setColumnWidth(3, 120);
+    }
+    let r = 0;
+    if (s.getLastRow() > 1) {
+      const ids = s.getRange(2, 6, s.getLastRow() - 1, 1).getValues();
+      for (let k = ids.length - 1; k >= 0; k--) if (ids[k][0] === id) { r = k + 2; break; }
+    }
+    const name = clean_(p.name).slice(0, 60);
+    const file = getDressFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(p.png), 'image/png',
+                   (String(p.name || 'guest').replace(/[\\/:*?"<>|]/g, '').slice(0, 40) || 'guest') + '_' + Date.now() + '.png'));
+    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+    const img = '=IMAGE("' + thumbUrl_(file.getId()) + '")';
+    const updated = !!r;
+    if (r) {
+      const oldId = (String(s.getRange(r, 4).getValue()).match(/\/d\/([\w-]+)/) || [])[1];
+      if (oldId) try { DriveApp.getFileById(oldId).setTrashed(true); } catch (err) {}
+      s.getRange(r, 2, 1, 4).setValues([[name, img, file.getUrl(), cfg]]);
+      s.getRange(r, 7).setValue(new Date());
+    } else {
+      s.appendRow([new Date(), name, img, file.getUrl(), cfg, id, '']);
+      r = s.getLastRow();
+    }
+    s.setRowHeight(r, 110);
+    return json_({ ok: true, updated: updated });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function getDressFolder_() {
+  const it = DriveApp.getFoldersByName(DRESS_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(DRESS_FOLDER);
 }
 
 /* ================= Guest Cam: รับรูปจากแขก (แท็บ "รูปแขก" + โฟลเดอร์ใน Drive) ================= */
