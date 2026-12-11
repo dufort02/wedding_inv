@@ -2141,6 +2141,7 @@ var STORE_KEY = 'wedding_guest_v1';
     document.title='แต่งตัวละคร — PALIDA & PACHAYA';
     $('#stageTitle').nextElementSibling.innerHTML='<span class="tn">ใส่ชื่อ แต่งตัวละคร แล้วกดบันทึก — ส่งถึงบ่าวสาวเลย</span><span class="t3">ใส่ชื่อ แต่งตัว แล้วกดบันทึก</span>';
     $('#doneBtn').innerHTML='<span class="tn">บันทึก</span><span class="t3">บันทึก</span>';
+    $('#nameStyle').hidden=true; if(CONFIG.NAME_ON_AVATAR) setNameStyle('none');   // ไม่มีตัวเลือก "ชื่อบนรูปที่บันทึก"
     var hint=document.querySelector('#stage .stage-hint'); if(hint) hint.textContent='กดบันทึกแล้ว ตัวละครกับชื่อจะส่งถึงบ่าวสาว · แก้แล้วกดบันทึกซ้ำได้';
     dressSt=dressLoad();
     if(dressSt && dressSt.sel){
