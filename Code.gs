@@ -6,7 +6,7 @@
  * หลังวางโค้ดเวอร์ชันนี้: เลือกฟังก์ชัน setup แล้วกด ▶ เรียกใช้ 1 ครั้ง (อนุญาตสิทธิ์อีเมล)
  * แล้ว ทำให้ใช้งานได้ → จัดการ → แก้ไข → เวอร์ชันใหม่
  */
-const VERSION          = 11;               // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
+const VERSION          = 13;               // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
 const SHEET_NAME       = 'RSVP';
 const SUMMARY_NAME     = 'สรุป';
 const LOG_NAME         = 'บันทึก';         // แท็บบันทึกการใช้งาน (แต่งตัวเสร็จ / กลับมาเปิด / ตอบรับ) — แยกจากตาราง RSVP
@@ -320,7 +320,7 @@ function staff_(q) {
 /* ================= จัดโต๊ะ (seating.html) — ใช้รหัสทีมงาน (STAFF_KEY) ================= */
 // แขก 3 แหล่ง: RSVP (มาร่วมงาน · ผู้ติดตามนับรวมในแขกหลัก) · แท็บ "แต่งตัวแทน" · แท็บ "แขกเพิ่มเติม"
 // รหัสในผัง: r:<rsvpId> · d:<รหัสแต่งตัวแทน> · x:<รหัสแขกเพิ่มเติม>
-const SEAT_HEADERS  = ['รหัส', 'ชื่อ', 'โต๊ะ', 'จำนวนคน', 'ที่มา', 'แก้ไขล่าสุด'];
+const SEAT_HEADERS  = ['รหัส', 'ชื่อ', 'โต๊ะ', 'จำนวนคน', 'ที่มา', 'แก้ไขล่าสุด', 'เลขโต๊ะที่แสดง', 'ที่นั่งเริ่ม', 'ที่นั่ง'];   // แถวรหัส T:<n> = ชื่อ/เลขโต๊ะที่แก้
 const EXTRA_HEADERS = ['ชื่อ', 'จำนวนคน', 'ฝั่ง', 'หมายเหตุ', 'รหัส'];
 function tab_(name, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -361,10 +361,14 @@ function seating_(q) {
     out.push({ id: 'x:' + id, src: 'extra', name: String(r[0]), count: Number(r[1]) || 1, side: String(r[2] || ''), note: String(r[3] || ''), comps: [], avatar: '' });
   });
   // ผังโต๊ะที่บันทึกไว้
-  const seats = {};
-  rows_(tab_(SEAT_NAME, SEAT_HEADERS)).forEach(r => { if (r[0]) seats[r[0]] = { table: Number(r[2]) || 0, count: Number(r[3]) || 0 }; });
-  out.forEach(g => { const st = seats[g.id]; g.table = st ? st.table : 0; if (st && st.count) g.count = st.count; });
-  return json_({ ok: true, guests: out });
+  const seats = {}, labels = {};
+  rows_(tab_(SEAT_NAME, SEAT_HEADERS)).forEach(r => {
+    if (!r[0]) return;
+    if (/^T:/.test(r[0])) { labels[Number(r[2]) || String(r[0]).slice(2)] = String(r[1]); return; }
+    seats[r[0]] = { table: Number(r[2]) || 0, count: Number(r[3]) || 0, seat: r[7] === '' || r[7] == null ? '' : Number(r[7]) };
+  });
+  out.forEach(g => { const st = seats[g.id]; g.table = st ? st.table : 0; g.seat = st ? st.seat : ''; if (st && st.count) g.count = st.count; });
+  return json_({ ok: true, guests: out, labels: labels });
 }
 function seatPost_(p) {
   if (!STAFF_KEY || String(p.key || '') !== STAFF_KEY) return json_({ ok: false, error: 'key' });
@@ -379,7 +383,9 @@ function seatPost_(p) {
     const id = String(p.id || '').replace(/[^\w:-]/g, '').slice(0, 50); if (!id) return json_({ ok: false, error: 'id' });
     const s = tab_(SEAT_NAME, SEAT_HEADERS), ids = s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, 1).getValues() : [];
     let r = 0; for (let k = 0; k < ids.length; k++) if (ids[k][0] === id) { r = k + 2; break; }
-    const row = [id, clean_(p.name).slice(0, 60), Number(p.table) || '', Number(p.count) || '', clean_(p.src).slice(0, 20), new Date()];
+    if (s.getRange(1, SEAT_HEADERS.length).getValue() === '') s.getRange(1, 1, 1, SEAT_HEADERS.length).setValues([SEAT_HEADERS]).setFontWeight('bold');
+    const row = [id, clean_(p.name).slice(0, 60), Number(p.table) || '', Number(p.count) || '', clean_(p.src).slice(0, 20), new Date(), clean_(p.label).slice(0, 12),
+                 p.seat === '' || p.seat == null ? '' : Number(p.seat), clean_(p.seatLabel).slice(0, 40)];
     if (r) s.getRange(r, 1, 1, row.length).setValues([row]); else s.appendRow(row);
     return json_({ ok: true });
   } catch (err) {
