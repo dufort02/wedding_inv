@@ -212,6 +212,16 @@ button{cursor:pointer}
       var a=el('text',{x:cx,y:wide?t.y+20:t.y+t.h/2-6,'class':'tn'},g); a.textContent=lbl(t.n); tEls[t.n]={a:a};
       var b=el('text',{x:cx,y:wide?t.y+39:t.y+t.h/2+18,'class':'tc'},g);
       tEls[t.n].g=g; tEls[t.n].r=g.firstChild; tEls[t.n].c=b;
+      // จุดที่นั่งตามขอบโต๊ะ: แบ่ง 2 ฝั่งยาวเท่ากัน · เรียงที่นั่งสลับฝั่ง (ซ้าย-ขวา / บน-ล่าง) จากหัวโต๊ะ
+      var half=Math.ceil(t.seats/2), dots=[], i, side, k, pos;
+      for(i=0;i<t.seats;i++){
+        side=i%2; k=Math.floor(i/2); var per= side===0?half:t.seats-half;
+        pos=(k+.5)/per;
+        var cxp= wide ? t.x+t.w*pos : (side===0? t.x-7 : t.x+t.w+7);
+        var cyp= wide ? (side===0? t.y-7 : t.y+t.h+7) : t.y+t.h*pos;
+        dots.push(el('circle',{cx:cxp,cy:cyp,r:4.2,'stroke-width':1.4},g));
+      }
+      tEls[t.n].dots=dots;
       g.addEventListener('click',function(){ if(pickId){ seat(pickId,t.n); pickId=''; renderList(); } selTable=t.n; renderAll(); });
       g.addEventListener('dragover',function(e){ e.preventDefault(); g.classList.add('drop'); });
       g.addEventListener('dragleave',function(){ g.classList.remove('drop'); });
@@ -221,6 +231,7 @@ button{cursor:pointer}
   function renderPlan(){
     TABLES.forEach(function(t){
       var u=used(t.n), e=tEls[t.n], col= u===0?'var(--t-empty)': u>t.seats?'var(--t-over)': u===t.seats?'var(--t-full)':'var(--t-part)';
+      e.dots.forEach(function(d,i){ var on=i<u, ov=u>t.seats; d.setAttribute('fill', ov?'#D9534F': on?'#2B2A27':'#fff'); d.setAttribute('stroke', ov?'#D9534F': on?'#2B2A27':'#9a8f86'); });
       e.r.style.fill=col; e.a.textContent=lbl(t.n); e.c.textContent=u+'/'+t.seats; e.c.setAttribute('class','tc'+(u>t.seats||u===t.seats?' over':''));
       e.g.classList.toggle('sel',selTable===t.n);
     });
