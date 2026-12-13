@@ -6,13 +6,15 @@
  * หลังวางโค้ดเวอร์ชันนี้: เลือกฟังก์ชัน setup แล้วกด ▶ เรียกใช้ 1 ครั้ง (อนุญาตสิทธิ์อีเมล)
  * แล้ว ทำให้ใช้งานได้ → จัดการ → แก้ไข → เวอร์ชันใหม่
  */
-const VERSION          = 10;               // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
+const VERSION          = 11;               // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
 const SHEET_NAME       = 'RSVP';
 const SUMMARY_NAME     = 'สรุป';
 const LOG_NAME         = 'บันทึก';         // แท็บบันทึกการใช้งาน (แต่งตัวเสร็จ / กลับมาเปิด / ตอบรับ) — แยกจากตาราง RSVP
 const LOG_EVENTS       = ['แต่งตัวเสร็จ', 'แต่งตัวใหม่', 'กลับมาเปิด'];
 const SAVE_AVATAR      = true;             // true = เก็บรูปตัวละครของแขกลง Google Drive และโชว์ในชีต
 const FOLDER_NAME      = 'Wedding Guest Avatars';
+const SEAT_NAME        = 'ผังโต๊ะ';         // หน้าจัดโต๊ะ (seating.html) — ใครนั่งโต๊ะไหน
+const EXTRA_NAME       = 'แขกเพิ่มเติม';     // แขกที่ไม่ได้ลงในเว็บ — พิมพ์เองในชีต หรือกด "+ เพิ่มแขก" ในหน้าจัดโต๊ะ
 const DRESS_NAME       = 'แต่งตัวแทน';      // แท็บจากหน้าแต่งตัวอย่างเดียว (dress.html) — แยกจาก RSVP / ไม่นับในสรุป
 const DRESS_FOLDER     = 'Wedding Avatars (แต่งตัวแทน)';
 const PHOTO_NAME       = 'รูปแขก';         // แท็บรูปจาก Guest Cam (photos.html)
@@ -42,6 +44,7 @@ function doPost(e) {
   if (e && e.parameter && e.parameter.action === 'log') return log_(e.parameter);
   if (e && e.parameter && e.parameter.action === 'photo') return photo_(e.parameter);
   if (e && e.parameter && e.parameter.action === 'dress') return dress_(e.parameter);
+  if (e && e.parameter && (e.parameter.action === 'seat' || e.parameter.action === 'addguest')) return seatPost_(e.parameter);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   let p, status, mode, updated = false;
@@ -246,6 +249,7 @@ function addLog_(name, ev, rid, dev, cfg) {
 function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
   if (action === 'guests' || action === 'checkin') return staff_(e.parameter);
+  if (action === 'seating') return seating_(e.parameter);
   if (action !== 'wishes') return json_({ ok: true, msg: 'RSVP endpoint is running', version: VERSION, approval: REQUIRE_APPROVAL });
 
   const cache = CacheService.getScriptCache();
@@ -311,6 +315,76 @@ function staff_(q) {
   return json_({ ok: true, guest: g, already: already,
     companions: list.filter(x => x.parent === g.id),
     host: g.parent ? (list.filter(x => x.id === g.parent).pop() || null) : null });
+}
+
+/* ================= จัดโต๊ะ (seating.html) — ใช้รหัสทีมงาน (STAFF_KEY) ================= */
+// แขก 3 แหล่ง: RSVP (มาร่วมงาน · ผู้ติดตามนับรวมในแขกหลัก) · แท็บ "แต่งตัวแทน" · แท็บ "แขกเพิ่มเติม"
+// รหัสในผัง: r:<rsvpId> · d:<รหัสแต่งตัวแทน> · x:<รหัสแขกเพิ่มเติม>
+const SEAT_HEADERS  = ['รหัส', 'ชื่อ', 'โต๊ะ', 'จำนวนคน', 'ที่มา', 'แก้ไขล่าสุด'];
+const EXTRA_HEADERS = ['ชื่อ', 'จำนวนคน', 'ฝั่ง', 'หมายเหตุ', 'รหัส'];
+function tab_(name, headers) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let s = ss.getSheetByName(name);
+  if (!s) {
+    s = ss.insertSheet(name);
+    s.appendRow(headers); s.getRange(1, 1, 1, headers.length).setFontWeight('bold'); s.setFrozenRows(1);
+  }
+  return s;
+}
+function rows_(s) { return s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, s.getLastColumn()).getValues() : []; }
+function seating_(q) {
+  if (!STAFF_KEY || String(q.key || '') !== STAFF_KEY) return json_({ ok: false, error: 'key' });
+  const out = [];
+  // 1) RSVP
+  const sh = getSheet_(), c = cols_(sh), R = rows_(sh), get = (r, k) => (c[k] ? r[c[k] - 1] : '');
+  const comps = {};
+  R.forEach(r => { if (get(r, 'mode') === 'companion' && get(r, 'ผู้ติดตามของ')) (comps[get(r, 'ผู้ติดตามของ')] = comps[get(r, 'ผู้ติดตามของ')] || []).push(String(get(r, 'ชื่อ'))); });
+  R.forEach(r => {
+    const rid = String(get(r, 'rsvpId') || ''); if (!rid || (get(r, 'mode') || 'attend') !== 'attend') return;
+    const img = (String(get(r, 'ลิงก์รูป')).match(/\/d\/([\w-]+)/) || [])[1];
+    out.push({ id: 'r:' + rid, src: 'web', name: String(get(r, 'ชื่อ')), count: Number(get(r, 'จำนวนคน')) || 1, side: String(get(r, 'ฝั่ง') || ''),
+               note: [get(r, 'อาหาร') && get(r, 'อาหาร') !== 'ทานได้ทุกอย่าง' ? get(r, 'อาหาร') : '', get(r, 'แพ้อาหาร/หมายเหตุ')].filter(String).join(' · '),
+               comps: comps[rid] || [], avatar: img ? thumbUrl_(img, 200) : '' });
+  });
+  // 2) แต่งตัวแทน
+  const ds = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DRESS_NAME);
+  if (ds) rows_(ds).forEach(r => {
+    if (!r[5]) return; const img = (String(r[3]).match(/\/d\/([\w-]+)/) || [])[1];
+    out.push({ id: 'd:' + r[5], src: 'dress', name: String(r[1]), count: 1, side: '', note: '', comps: [], avatar: img ? thumbUrl_(img, 200) : '' });
+  });
+  // 3) แขกเพิ่มเติม (แถวที่ยังไม่มีรหัส → ใส่ให้)
+  const xs = tab_(EXTRA_NAME, EXTRA_HEADERS), X = rows_(xs);
+  X.forEach((r, i) => {
+    if (!String(r[0]).trim()) return;
+    let id = String(r[4] || '');
+    if (!id) { id = 'x' + Date.now().toString(36) + i; xs.getRange(i + 2, 5).setValue(id); }
+    out.push({ id: 'x:' + id, src: 'extra', name: String(r[0]), count: Number(r[1]) || 1, side: String(r[2] || ''), note: String(r[3] || ''), comps: [], avatar: '' });
+  });
+  // ผังโต๊ะที่บันทึกไว้
+  const seats = {};
+  rows_(tab_(SEAT_NAME, SEAT_HEADERS)).forEach(r => { if (r[0]) seats[r[0]] = { table: Number(r[2]) || 0, count: Number(r[3]) || 0 }; });
+  out.forEach(g => { const st = seats[g.id]; g.table = st ? st.table : 0; if (st && st.count) g.count = st.count; });
+  return json_({ ok: true, guests: out });
+}
+function seatPost_(p) {
+  if (!STAFF_KEY || String(p.key || '') !== STAFF_KEY) return json_({ ok: false, error: 'key' });
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (p.action === 'addguest') {
+      const name = clean_(p.name).slice(0, 60).trim(); if (!name) return json_({ ok: false, error: 'name' });
+      const id = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      tab_(EXTRA_NAME, EXTRA_HEADERS).appendRow([name, Math.max(1, Math.min(30, Number(p.count) || 1)), clean_(p.side).slice(0, 20), clean_(p.note).slice(0, 200), id]);
+      return json_({ ok: true, id: 'x:' + id });
+    }
+    const id = String(p.id || '').replace(/[^\w:-]/g, '').slice(0, 50); if (!id) return json_({ ok: false, error: 'id' });
+    const s = tab_(SEAT_NAME, SEAT_HEADERS), ids = s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, 1).getValues() : [];
+    let r = 0; for (let k = 0; k < ids.length; k++) if (ids[k][0] === id) { r = k + 2; break; }
+    const row = [id, clean_(p.name).slice(0, 60), Number(p.table) || '', Number(p.count) || '', clean_(p.src).slice(0, 20), new Date()];
+    if (r) s.getRange(r, 1, 1, row.length).setValues([row]); else s.appendRow(row);
+    return json_({ ok: true });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally { lock.releaseLock(); }
 }
 
 /* ============================ เมนูแอดมินในชีต ============================ */
