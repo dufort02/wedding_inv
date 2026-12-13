@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  จัดโต๊ะแขก (ใช้ภายใน · ใช้บนคอม) — ผังร้าน The Barnery 16 โต๊ะ 162 ที่
+  จัดโต๊ะแขก (ใช้ภายใน · ใช้บนคอม) — ผังร้าน The Barnery 17 โต๊ะ 168 ที่
   • แขก 3 แหล่ง: ตอบรับในเว็บ (RSVP) · แต่งตัวแทน (dress.html) · แขกเพิ่มเติม (แท็บในชีต / ปุ่ม "+ เพิ่มแขก")
   • ลากชื่อไปวางบนโต๊ะ หรือคลิกชื่อแล้วคลิกโต๊ะ · คลิกโต๊ะ = ดูรายชื่อ/เอาออก/แก้จำนวนคน
   • บันทึกลงแท็บ "ผังโต๊ะ" ทันที (Code.gs 11+) · ใช้รหัสทีมงานเดียวกับหน้าเช็กอิน
@@ -125,7 +125,7 @@ button{cursor:pointer}
     <span class="demo" id="demoTag" hidden>โหมดตัวอย่าง — ไม่บันทึก</span>
     <div class="stats">
       <span>จัดแล้ว <b id="stSeated">0</b> / <b id="stPeople">0</b> คน</span>
-      <span>ที่นั่ง <b id="stTotal">162</b> · เหลือ <b id="stFree">162</b></span>
+      <span>ที่นั่ง <b id="stTotal">168</b> · เหลือ <b id="stFree">168</b></span>
     </div>
     <span class="sp"></span>
     <span class="save" id="save"></span>
@@ -182,11 +182,13 @@ button{cursor:pointer}
     {n:1,seats:18,x:402,y:281,w:50,h:225},{n:2,seats:12,x:494,y:359,w:50,h:147},{n:3,seats:12,x:587,y:359,w:50,h:147},
     {n:4,seats:12,x:680,y:359,w:50,h:147},{n:5,seats:18,x:772,y:281,w:50,h:225},
     {n:6,seats:6,x:390,y:570,w:44,h:87},{n:7,seats:6,x:390,y:666,w:44,h:87},
-    {n:8,seats:6,x:450,y:727,w:80,h:34},{n:9,seats:6,x:538,y:727,w:80,h:34},{n:10,seats:6,x:626,y:727,w:80,h:34},
+    {n:8,seats:6,x:452,y:727,w:76,h:34},{n:9,seats:6,x:536,y:727,w:76,h:34},{n:10,seats:6,x:620,y:727,w:76,h:34},
     {n:11,seats:12,x:922,y:421,w:50,h:147},{n:12,seats:12,x:1045,y:421,w:50,h:147},
     {n:13,seats:12,x:930,y:640,w:50,h:147},{n:14,seats:12,x:1045,y:640,w:50,h:147},
     // เพิ่มทีหลัง: ขวาของบาร์กาแฟ แนวเดียว/ขนาดเดียวกับโต๊ะ 6–7 (สะท้อนฝั่งซ้าย)
-    {n:15,seats:6,x:786,y:570,w:44,h:87},{n:16,seats:6,x:786,y:666,w:44,h:87}
+    {n:15,seats:6,x:806,y:570,w:44,h:87},{n:16,seats:6,x:806,y:666,w:44,h:87},
+    // เพิ่มทีหลัง: แถวล่างต่อจากโต๊ะ 10 (แนวนอน ขนาดเดียวกัน) — แถว 8–10 แคบลง + เลื่อน 15–16 ไปขวา ให้จุดที่นั่งไม่ชนกัน
+    {n:17,seats:6,x:704,y:727,w:76,h:34}
   ];
   var DOT_GAP=10, DOT_R=5.5;
   var TOTAL=TABLES.reduce(function(a,t){ return a+t.seats; },0);
@@ -248,7 +250,7 @@ button{cursor:pointer}
       if(f[6]){ var t=el('text',{x:cx,y:cy,'class':'fx',transform:'rotate(90 '+cx+' '+cy+')'},svg); t.textContent=f[5]; return; }
       lines.forEach(function(s,i){ var t=el('text',{x:cx,y:cy+(i-(lines.length-1)/2)*22,'class':'fx'},svg); t.textContent=s; });
     });
-    var z1=el('text',{x:612,y:548,'class':'zone'},svg); z1.textContent='โถงกลาง 114 ท่าน';
+    var z1=el('text',{x:612,y:548,'class':'zone'},svg); z1.textContent='โถงกลาง 120 ท่าน';
     var z2=el('text',{x:1020,y:610,'class':'zone'},svg); z2.textContent='ห้องด้านหน้า 48 ท่าน';
   }
   var tEls={};
@@ -257,8 +259,9 @@ button{cursor:pointer}
       var g=el('g',{'class':'tb','data-n':t.n},svg);
       el('rect',{x:t.x,y:t.y,width:t.w,height:t.h,rx:4},g);
       var cx=t.x+t.w/2, wide=t.w>t.h;
-      var a=el('text',{x:cx,y:wide?t.y+20:t.y+t.h/2-6,'class':'tn'},g); a.textContent=lbl(t.n); tEls[t.n]={a:a};
-      var b=el('text',{x:cx,y:wide?t.y+39:t.y+t.h/2+18,'class':'tc'},g);
+      // โต๊ะแนวนอน (เตี้ย): เลขโต๊ะกับจำนวนอยู่บรรทัดเดียวกัน ซ้าย-ขวา
+      var a=el('text',{x:wide?t.x+t.w*.27:cx,y:wide?t.y+t.h/2+7:t.y+t.h/2-6,'class':'tn'},g); a.textContent=lbl(t.n); tEls[t.n]={a:a};
+      var b=el('text',{x:wide?t.x+t.w*.68:cx,y:wide?t.y+t.h/2+6:t.y+t.h/2+18,'class':'tc'},g);
       tEls[t.n].g=g; tEls[t.n].r=g.firstChild; tEls[t.n].c=b;
       // จุดที่นั่งรอบโต๊ะ (ข้างนอกกรอบ) แบ่ง 2 ฝั่งเท่ากัน
       var H=half(t), dots=[];
