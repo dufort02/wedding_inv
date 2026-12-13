@@ -182,6 +182,9 @@ button{cursor:pointer}
   function qp(n){ var m=location.search.match(new RegExp('[?&]'+n+'=([^&]*)')); return m?decodeURIComponent(m[1]):''; }
   function byId(id){ for(var i=0;i<guests.length;i++) if(guests[i].id===id) return guests[i]; return null; }
   function used(n){ return guests.reduce(function(a,g){ return a+(g.table===n?g.count:0); },0); }
+  // ชื่อ/เลขโต๊ะที่แสดง (แก้ได้) — ข้างในยังจำด้วยรหัสโต๊ะเดิม t.n แขกที่จัดแล้วไม่เลื่อน
+  var labels={};
+  function lbl(n){ return labels[n]||String(n); }
   function tableOf(n){ for(var i=0;i<TABLES.length;i++) if(TABLES[i].n===n) return TABLES[i]; return null; }
   function sideCls(s){ return s==='เจ้าสาว'?'b':s==='เจ้าบ่าว'?'g':s==='ทั้งสองฝั่ง'?'t':''; }
   var SRC={web:'เว็บ',dress:'แต่งตัวแทน',extra:'เพิ่มเอง'};
@@ -206,9 +209,9 @@ button{cursor:pointer}
       var g=el('g',{'class':'tb','data-n':t.n},svg);
       el('rect',{x:t.x,y:t.y,width:t.w,height:t.h,rx:4},g);
       var cx=t.x+t.w/2, wide=t.w>t.h;
-      var a=el('text',{x:cx,y:wide?t.y+20:t.y+t.h/2-6,'class':'tn'},g); a.textContent=t.n;
+      var a=el('text',{x:cx,y:wide?t.y+20:t.y+t.h/2-6,'class':'tn'},g); a.textContent=lbl(t.n); tEls[t.n]={a:a};
       var b=el('text',{x:cx,y:wide?t.y+39:t.y+t.h/2+18,'class':'tc'},g);
-      tEls[t.n]={g:g,r:g.firstChild,c:b};
+      tEls[t.n].g=g; tEls[t.n].r=g.firstChild; tEls[t.n].c=b;
       g.addEventListener('click',function(){ if(pickId){ seat(pickId,t.n); pickId=''; renderList(); } selTable=t.n; renderAll(); });
       g.addEventListener('dragover',function(e){ e.preventDefault(); g.classList.add('drop'); });
       g.addEventListener('dragleave',function(){ g.classList.remove('drop'); });
@@ -218,7 +221,7 @@ button{cursor:pointer}
   function renderPlan(){
     TABLES.forEach(function(t){
       var u=used(t.n), e=tEls[t.n], col= u===0?'var(--t-empty)': u>t.seats?'var(--t-over)': u===t.seats?'var(--t-full)':'var(--t-part)';
-      e.r.style.fill=col; e.c.textContent=u+'/'+t.seats; e.c.setAttribute('class','tc'+(u>t.seats||u===t.seats?' over':''));
+      e.r.style.fill=col; e.a.textContent=lbl(t.n); e.c.textContent=u+'/'+t.seats; e.c.setAttribute('class','tc'+(u>t.seats||u===t.seats?' over':''));
       e.g.classList.toggle('sel',selTable===t.n);
     });
   }
@@ -242,7 +245,7 @@ button{cursor:pointer}
     arr.forEach(function(g){
       var d=document.createElement('div'); d.className='g'+(pickId===g.id?' pick':''); d.draggable=true; d.dataset.id=g.id;
       d.innerHTML=avatar(g)+'<span class="nm"><b><i class="dot '+sideCls(g.side)+'"></i>'+esc(g.name)+'<span class="src '+g.src+'">'+SRC[g.src]+'</span></b><small>'+esc(sub(g))+'</small></span>'+
-        '<span class="cnt">'+g.count+' คน</span>'+(g.table?'<span class="tbl">โต๊ะ '+g.table+'</span>':'');
+        '<span class="cnt">'+g.count+' คน</span>'+(g.table?'<span class="tbl">โต๊ะ '+esc(lbl(g.table))+'</span>':'');
       d.addEventListener('dragstart',function(e){ e.dataTransfer.setData('text/plain',g.id); e.dataTransfer.effectAllowed='move'; });
       d.addEventListener('click',function(){ pickId= pickId===g.id?'':g.id; renderList(); if(pickId) toast('คลิกโต๊ะที่จะให้ '+g.name+' นั่ง'); });
       box.appendChild(d);
@@ -251,7 +254,7 @@ button{cursor:pointer}
   function renderTable(){
     var box=$('#tableBox'); if(!selTable){ box.innerHTML='<p class="empty">คลิกโต๊ะในผังเพื่อดูรายชื่อ</p>'; return; }
     var t=tableOf(selTable), u=used(t.n), list=guests.filter(function(g){ return g.table===t.n; });
-    var h='<h2>โต๊ะ '+t.n+' <span>'+u+' / '+t.seats+' ที่'+(u>t.seats?' · <b style="color:var(--red)">เกิน '+(u-t.seats)+'</b>':u<t.seats?' · ว่าง '+(t.seats-u):' · เต็ม')+'</span></h2>';
+    var h='<h2><span style="font:inherit;color:inherit">โต๊ะ '+esc(lbl(t.n))+' <button type="button" class="btn" id="renBtn" style="padding:2px 10px;font-size:.78rem;margin-left:6px">แก้เลขโต๊ะ</button></span> <span>'+u+' / '+t.seats+' ที่'+(u>t.seats?' · <b style="color:var(--red)">เกิน '+(u-t.seats)+'</b>':u<t.seats?' · ว่าง '+(t.seats-u):' · เต็ม')+'</span></h2>';
     if(!list.length) h+='<p class="empty">ยังไม่มีแขก — ลากชื่อจากด้านขวามาวางบนโต๊ะนี้</p>';
     list.forEach(function(g){
       h+='<div class="trow" data-id="'+esc(g.id)+'">'+avatar(g).replace('class="av"','class="av" style="width:30px;height:30px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#F3E3D8;color:var(--red);font-weight:700"')+
@@ -260,6 +263,7 @@ button{cursor:pointer}
         '<button class="rm" type="button" title="เอาออกจากโต๊ะ" aria-label="เอาออกจากโต๊ะ">✕</button></div>';
     });
     box.innerHTML=h;
+    $('#renBtn').addEventListener('click',function(){ renameTable(t.n); });
     Array.prototype.forEach.call(box.querySelectorAll('.trow'),function(r){
       var g=byId(r.dataset.id);
       r.querySelector('.rm').addEventListener('click',function(){ seat(g.id,0); renderAll(); });
@@ -275,10 +279,20 @@ button{cursor:pointer}
   /* ---------- บันทึก (ทีละรายการ ต่อคิว) ---------- */
   var queue=[], busy=false, failed=false;
   function setSave(t,err){ var s=$('#save'); s.textContent=t; s.classList.toggle('err',!!err); }
-  function seat(id,n){ var g=byId(id); if(!g||g.table===n) return; g.table=n; save(g); if(n) toast(g.name+' → โต๊ะ '+n); }
+  function seat(id,n){ var g=byId(id); if(!g||g.table===n) return; g.table=n; save(g); if(n) toast(g.name+' → โต๊ะ '+lbl(n)); }
+  function renameTable(n){
+    var v=prompt('เลข/ชื่อโต๊ะใหม่ (เดิม: '+lbl(n)+')\nเช่น 7, VIP, A1 — ไม่เกิน 8 ตัวอักษร',lbl(n)); if(v==null) return;
+    v=v.trim().slice(0,8); if(!v){ toast('ห้ามว่าง'); return; }
+    for(var i=0;i<TABLES.length;i++){ var m=TABLES[i].n; if(m!==n && lbl(m).toLowerCase()===v.toLowerCase()){ toast('มีโต๊ะ "'+v+'" แล้ว'); return; } }
+    if(v===String(n)) delete labels[n]; else labels[n]=v;
+    // บันทึกชื่อโต๊ะ + อัปเดตชื่อโต๊ะในแถวของแขกที่นั่งโต๊ะนี้
+    save({id:'T:'+n,name:v,table:n,count:0,src:'table'});
+    guests.forEach(function(g){ if(g.table===n) save(g); });
+    renderAll(); toast('โต๊ะนี้ชื่อ "'+v+'" แล้ว');
+  }
   function save(g){
     if(DEMO){ setSave('โหมดตัวอย่าง (ไม่บันทึก)'); return; }
-    queue=queue.filter(function(x){ return x.id!==g.id; }); queue.push({id:g.id,name:g.name,table:g.table||'',count:g.count,src:g.src}); pump();
+    queue=queue.filter(function(x){ return x.id!==g.id; }); queue.push({id:g.id,name:g.name,table:g.table||'',count:g.count,src:g.src,label:g.table?lbl(g.table):''}); pump();
   }
   function post(params){
     params.key=key;
@@ -343,7 +357,7 @@ button{cursor:pointer}
       for(i=0;i<blocks.length;i+=cols){
         for(j=i;j<i+cols&&j<blocks.length;j++){
           var b=blocks[j], bx=(j-i)*colW+14, u=used(b.t.n);
-          x.fillStyle='#2B2A27'; x.font='700 18px Fredoka, Mali, sans-serif'; x.fillText('โต๊ะ '+b.t.n,bx,y+24);
+          x.fillStyle='#2B2A27'; x.font='700 18px Fredoka, Mali, sans-serif'; x.fillText('โต๊ะ '+lbl(b.t.n),bx,y+24);
           x.font='600 14px Mali, sans-serif'; x.fillStyle= u>b.t.seats?'#D9534F':'#7d6f66'; x.fillText(u+'/'+b.t.seats+' ที่',bx+80,y+24);
           x.fillStyle='#2B2A27'; x.font='400 15px Mali, sans-serif';
           b.list.forEach(function(g,k){ var s=g.name+(g.count>1?' ('+g.count+')':''); while(x.measureText(s).width>colW-24 && s.length>3) s=s.slice(0,-2)+'…'; x.fillText(s,bx,y+48+k*lineH); });
@@ -373,7 +387,7 @@ button{cursor:pointer}
         $('#msg').textContent='โหลดไม่สำเร็จ'; return;
       }
       if(!d.guests){ $('#msg').textContent='ต้อง deploy Code.gs เวอร์ชัน 11 ก่อน'; return; }
-      guests=d.guests; ready();
+      guests=d.guests; labels={}; var L=d.labels||{}; for(var k in L) if(L[k]) labels[Number(k)]=String(L[k]); ready();
     }).catch(function(){ $('#msg').textContent='เชื่อมต่อระบบไม่ได้ — ตรวจเน็ต หรือ deploy Code.gs เวอร์ชัน 11 แล้วหรือยัง'; });
   }
   function ready(){ $('#msg').hidden=true; $('#keyBox').hidden=true; $('#app').hidden=false; $('#demoTag').hidden=!DEMO; renderAll(); setSave(DEMO?'':'บันทึกแล้ว ✓'); }
