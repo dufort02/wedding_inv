@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<!--
+  จัดโต๊ะแขก (ใช้ภายใน · ใช้บนคอม) — ผังร้าน The Barnery 14 โต๊ะ 150 ที่
+  • แขก 3 แหล่ง: ตอบรับในเว็บ (RSVP) · แต่งตัวแทน (dress.html) · แขกเพิ่มเติม (แท็บในชีต / ปุ่ม "+ เพิ่มแขก")
+  • ลากชื่อไปวางบนโต๊ะ หรือคลิกชื่อแล้วคลิกโต๊ะ · คลิกโต๊ะ = ดูรายชื่อ/เอาออก/แก้จำนวนคน
+  • บันทึกลงแท็บ "ผังโต๊ะ" ทันที (Code.gs 11+) · ใช้รหัสทีมงานเดียวกับหน้าเช็กอิน
+  • ?demo = ลองใช้ด้วยรายชื่อตัวอย่าง (ไม่บันทึก) · ?endpoint=<URL /exec> ใช้แทนค่าจาก index.html
+-->
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>จัดโต๊ะ — PALIDA &amp; PACHAYA</title>
+<link rel="icon" type="image/png" href="images/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F3ECE0;--card:#FFFDF8;--ink:#2B2A27;--muted:#7d6f66;--red:#C23B3B;--line:rgba(43,42,39,.14);
+  --t-empty:#EBC05B;--t-part:#E9A93B;--t-full:#5FA56B;--t-over:#D9534F;--bride:#D96A8C;--groom:#4C7BC0;--both:#8E6BB8}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:Mali,sans-serif;color:var(--ink);background:var(--paper);min-height:100vh}
+button,input,select{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+.top h1{font:700 1.3rem Fredoka,Mali;color:var(--red);letter-spacing:.02em}
+.stats{display:flex;gap:14px;font-size:.9rem;color:var(--muted)}
+.stats b{color:var(--ink);font-size:1.05rem}
+.sp{flex:1}
+.save{font-size:.82rem;color:var(--muted)}
+.save.err{color:var(--red);font-weight:700}
+.btn{border:1.6px solid var(--ink);background:var(--card);border-radius:999px;padding:6px 14px;font-weight:600;font-size:.88rem}
+.btn:hover{background:#f6ecdc}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:16px 18px;align-items:start}
+@media (max-width:1000px){.main{grid-template-columns:1fr}}
+.planbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+#plan{width:100%;height:auto;display:block;user-select:none}
+#plan .tb{cursor:pointer}
+#plan .tb rect{stroke:#fff;stroke-width:3;transition:filter .15s}
+#plan .tb:hover rect,#plan .tb.drop rect{filter:brightness(1.08) drop-shadow(0 0 6px rgba(0,0,0,.35))}
+#plan .tb.sel rect{stroke:var(--ink);stroke-width:5}
+#plan .tn{font:700 20px Fredoka,Mali;fill:#3b2a10;text-anchor:middle}
+#plan .tc{font:600 16px Mali;fill:#3b2a10;text-anchor:middle}
+#plan .tc.over{fill:#fff}
+#plan .fx{font:600 17px Mali;fill:#3b3b3b;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+#plan .zone{font:700 20px Mali;fill:#D9534F;text-anchor:middle}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);padding:8px 6px 2px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.tablebox{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tablebox h2{font:700 1.05rem Fredoka,Mali;display:flex;justify-content:space-between;align-items:baseline}
+.tablebox h2 span{font:600 .9rem Mali;color:var(--muted)}
+.side{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;position:sticky;top:70px;max-height:calc(100vh - 86px);display:flex;flex-direction:column}
+.side h2{font:700 1rem Fredoka,Mali;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.filters input,.filters select{border:1.4px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;font-size:.88rem}
+.filters input{grid-column:1/-1}
+.list{overflow-y:auto;min-height:120px;flex:1;margin:0 -4px;padding:0 4px}
+.g{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1.4px solid var(--line);border-radius:10px;margin-bottom:6px;background:#fff;cursor:grab}
+.g:active{cursor:grabbing}
+.g.pick{border-color:var(--red);box-shadow:0 0 0 2px rgba(194,59,59,.25)}
+.g .av{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:50% 20%;background:#F3E3D8;flex:none;display:grid;place-items:center;font-weight:700;color:var(--red);font-size:.85rem}
+.g .nm{flex:1;min-width:0}
+.g .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.92rem}
+.g .nm small{display:block;color:var(--muted);font-size:.74rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g .cnt{font:700 .85rem Fredoka;background:#F3ECE0;border-radius:999px;padding:2px 8px;flex:none}
+.g .tbl{font:700 .75rem Fredoka;color:#fff;background:var(--ink);border-radius:6px;padding:2px 6px;flex:none}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px;background:#ccc}
+.dot.b{background:var(--bride)}.dot.g{background:var(--groom)}.dot.t{background:var(--both)}
+.src{font-size:.68rem;border-radius:4px;padding:0 4px;margin-left:4px;font-weight:600}
+.src.web{background:#E6F0E6;color:#3c7a4a}.src.dress{background:#F7E6EE;color:#a2456b}.src.extra{background:#E8EEF8;color:#3f63a0}
+.trow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.trow:last-child{border-bottom:0}
+.trow .nm{flex:1;min-width:0}
+.trow .nm b{font-size:.95rem}.trow .nm small{display:block;color:var(--muted);font-size:.76rem}
+.step{display:inline-flex;align-items:center;border:1.4px solid var(--line);border-radius:999px;overflow:hidden}
+.step button{border:0;background:#fff;width:26px;height:26px;font-weight:700}
+.step span{min-width:22px;text-align:center;font:700 .9rem Fredoka}
+.rm{border:0;background:none;color:var(--red);font-size:1.1rem;width:28px;height:28px;border-radius:50%}
+.rm:hover{background:#f8e3e1}
+.empty{color:var(--muted);font-size:.88rem;padding:10px 0}
+.addf{display:grid;grid-template-columns:1fr 64px;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.addf input,.addf select{border:1.4px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;font-size:.88rem}
+.addf .full{grid-column:1/-1}
+.keybox{max-width:360px;margin:80px auto;background:var(--card);border-radius:16px;padding:24px;text-align:center;border:1px solid var(--line)}
+.keybox input{width:100%;margin:12px 0;border:1.6px solid var(--line);border-radius:10px;padding:9px 12px}
+.keybox p{color:var(--red);font-size:.88rem;min-height:1.2em}
+.msg{text-align:center;color:var(--muted);padding:40px}
+.demo{background:#FFF3D6;color:#7A5A2A;font-size:.82rem;padding:4px 10px;border-radius:999px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 18px;border-radius:999px;font-size:.9rem;opacity:0;transition:.25s;pointer-events:none;z-index:20}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="keybox" id="keyBox" hidden>
+  <h2>จัดโต๊ะแขก</h2>
+  <input id="keyIn" type="password" placeholder="รหัสทีมงาน" autocomplete="off">
+  <button class="btn pri" id="keyGo" type="button">เข้าใช้งาน</button>
+  <p id="keyErr"></p>
+</div>
+<p class="msg" id="msg">กำลังโหลด...</p>
+
+<div id="app" hidden>
+  <header class="top">
+    <h1>จัดโต๊ะแขก</h1>
+    <span class="demo" id="demoTag" hidden>โหมดตัวอย่าง — ไม่บันทึก</span>
+    <div class="stats">
+      <span>จัดแล้ว <b id="stSeated">0</b> / <b id="stPeople">0</b> คน</span>
+      <span>ที่นั่ง <b>150</b> · เหลือ <b id="stFree">150</b></span>
+    </div>
+    <span class="sp"></span>
+    <span class="save" id="save"></span>
+    <button class="btn" id="autoBtn" type="button">จัดอัตโนมัติ</button>
+    <button class="btn" id="reloadBtn" type="button">รีเฟรชรายชื่อ</button>
+    <button class="btn pri" id="dlBtn" type="button">ดาวน์โหลดผัง</button>
+  </header>
+
+  <div class="main">
+    <div>
+      <div class="planbox">
+        <svg id="plan" viewBox="40 30 1130 810" aria-label="ผังร้าน"></svg>
+        <div class="legend">
+          <span><i style="background:var(--t-empty)"></i>ว่าง</span><span><i style="background:var(--t-part)"></i>มีแขกแล้ว</span>
+          <span><i style="background:var(--t-full)"></i>เต็มพอดี</span><span><i style="background:var(--t-over)"></i>เกิน</span>
+          <span style="margin-left:auto">ลากชื่อจากด้านขวามาวางบนโต๊ะ · หรือคลิกชื่อแล้วคลิกโต๊ะ</span>
+        </div>
+      </div>
+      <div class="tablebox" id="tableBox"><p class="empty">คลิกโต๊ะในผังเพื่อดูรายชื่อ</p></div>
+    </div>
+
+    <aside class="side">
+      <h2>รายชื่อแขก <span class="save" id="listCount"></span></h2>
+      <div class="filters">
+        <input id="q" type="search" placeholder="ค้นชื่อ">
+        <select id="fSeat"><option value="free">ยังไม่มีโต๊ะ</option><option value="all">ทั้งหมด</option><option value="seated">มีโต๊ะแล้ว</option></select>
+        <select id="fSide"><option value="">ทุกฝั่ง</option><option value="เจ้าสาว">ฝั่งเจ้าสาว</option><option value="เจ้าบ่าว">ฝั่งเจ้าบ่าว</option><option value="ทั้งสองฝั่ง">ทั้งสองฝั่ง</option><option value="-">ไม่ระบุฝั่ง</option></select>
+        <select id="fSrc" style="grid-column:1/-1"><option value="">ทุกที่มา</option><option value="web">ตอบรับในเว็บ</option><option value="dress">แต่งตัวแทน</option><option value="extra">เพิ่มเอง</option></select>
+      </div>
+      <div class="list" id="list"></div>
+      <form class="addf" id="addForm" autocomplete="off">
+        <input id="aName" placeholder="+ เพิ่มแขก (ชื่อ)" maxlength="60">
+        <input id="aCount" type="number" min="1" max="30" value="1" title="จำนวนคน">
+        <select id="aSide"><option value="">ไม่ระบุฝั่ง</option><option>เจ้าสาว</option><option>เจ้าบ่าว</option><option>ทั้งสองฝั่ง</option></select>
+        <button class="btn" type="submit">เพิ่ม</button>
+        <input class="full" id="aNote" placeholder="หมายเหตุ (ไม่บังคับ)" maxlength="200">
+      </form>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  var $=function(s){ return document.querySelector(s); };
+  var NS='http://www.w3.org/2000/svg', KEY_STORE='wedding_staff_key', DEMO=/[?&]demo(=|&|$)/.test(location.search);
+  // โต๊ะตามผังร้าน (พิกัดเดียวกับรูปผัง 1206×878) — เลขโต๊ะ: โถงกลาง 1–5 · รอบบาร์ 6–10 · ห้องด้านหน้า 11–14
+  var TABLES=[
+    {n:1,seats:18,x:394,y:281,w:66,h:225},{n:2,seats:12,x:486,y:359,w:66,h:147},{n:3,seats:12,x:579,y:359,w:66,h:147},
+    {n:4,seats:12,x:672,y:359,w:66,h:147},{n:5,seats:18,x:764,y:281,w:66,h:225},
+    {n:6,seats:6,x:382,y:570,w:51,h:87},{n:7,seats:6,x:382,y:666,w:51,h:87},
+    {n:8,seats:6,x:447,y:727,w:85,h:45},{n:9,seats:6,x:537,y:725,w:85,h:45},{n:10,seats:6,x:625,y:727,w:85,h:45},
+    {n:11,seats:12,x:914,y:421,w:66,h:147},{n:12,seats:12,x:1037,y:421,w:66,h:147},
+    {n:13,seats:12,x:922,y:640,w:66,h:147},{n:14,seats:12,x:1037,y:640,w:66,h:147}
+  ];
+  var FIXED=[  // [x,y,w,h,สี,ข้อความ,แนวตั้ง?]
+    [52,45,100,42,'#F2E6D3','ห้องแต่งตัว'],[203,45,100,42,'#F2E6D3','ห้องน้ำ'],
+    [236,129,72,142,'#B7B9BD','ไลน์|อาหาร|Buffet'],[102,373,68,180,'#B7B9BD','ไลน์|อาหาร|Buffet'],[240,373,68,180,'#B7B9BD','ไลน์|อาหาร|Buffet'],
+    [292,272,40,100,'#F2E6D3','ประตู',1],[394,127,418,61,'#E8B5A2','เวที'],[475,569,265,110,'#F2E6D3','บาร์กาแฟ'],
+    [313,568,55,260,'#D7C1DC','ที่นั่งหน้าบาร์',1],[313,787,428,40,'#D7C1DC','ที่นั่งหน้าบาร์'],
+    [140,779,100,40,'#F2E6D3','ระเบียง'],[769,788,100,40,'#F2E6D3','ประตู']
+  ];
+  var guests=[], ep='', key='', selTable=0, pickId='';
+
+  function esc(s){ var d=document.createElement('div'); d.textContent=s==null?'':String(s); return d.innerHTML; }
+  var tT; function toast(m){ var t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(tT); tT=setTimeout(function(){ t.classList.remove('show'); },2600); }
+  function qp(n){ var m=location.search.match(new RegExp('[?&]'+n+'=([^&]*)')); return m?decodeURIComponent(m[1]):''; }
+  function byId(id){ for(var i=0;i<guests.length;i++) if(guests[i].id===id) return guests[i]; return null; }
+  function used(n){ return guests.reduce(function(a,g){ return a+(g.table===n?g.count:0); },0); }
+  function tableOf(n){ for(var i=0;i<TABLES.length;i++) if(TABLES[i].n===n) return TABLES[i]; return null; }
+  function sideCls(s){ return s==='เจ้าสาว'?'b':s==='เจ้าบ่าว'?'g':s==='ทั้งสองฝั่ง'?'t':''; }
+  var SRC={web:'เว็บ',dress:'แต่งตัวแทน',extra:'เพิ่มเอง'};
+
+  /* ---------- ผัง ---------- */
+  function el(tag,attr,parent){ var e=document.createElementNS(NS,tag); for(var k in attr) e.setAttribute(k,attr[k]); if(parent) parent.appendChild(e); return e; }
+  function drawStatic(svg){
+    el('rect',{x:48,y:43,width:1110,height:785,fill:'#fff'},svg);
+    [[312,43,312,272],[312,372,312,828],[883,43,883,308],[883,308,972,308],[886,385,972,385],[886,385,886,828]].forEach(function(l){ el('line',{x1:l[0],y1:l[1],x2:l[2],y2:l[3],stroke:'#111','stroke-width':3},svg); });
+    FIXED.forEach(function(f){
+      el('rect',{x:f[0],y:f[1],width:f[2],height:f[3],fill:f[4]},svg);
+      var cx=f[0]+f[2]/2, cy=f[1]+f[3]/2, lines=f[5].split('|');
+      if(f[6]){ var t=el('text',{x:cx,y:cy,'class':'fx',transform:'rotate(90 '+cx+' '+cy+')'},svg); t.textContent=f[5]; return; }
+      lines.forEach(function(s,i){ var t=el('text',{x:cx,y:cy+(i-(lines.length-1)/2)*22,'class':'fx'},svg); t.textContent=s; });
+    });
+    var z1=el('text',{x:612,y:548,'class':'zone'},svg); z1.textContent='โถงกลาง 102 ท่าน';
+    var z2=el('text',{x:1020,y:610,'class':'zone'},svg); z2.textContent='ห้องด้านหน้า 48 ท่าน';
+  }
+  var tEls={};
+  function drawTables(svg){
+    TABLES.forEach(function(t){
+      var g=el('g',{'class':'tb','data-n':t.n},svg);
+      el('rect',{x:t.x,y:t.y,width:t.w,height:t.h,rx:4},g);
+      var cx=t.x+t.w/2, wide=t.w>t.h;
+      var a=el('text',{x:cx,y:wide?t.y+20:t.y+t.h/2-6,'class':'tn'},g); a.textContent=t.n;
+      var b=el('text',{x:cx,y:wide?t.y+39:t.y+t.h/2+18,'class':'tc'},g);
+      tEls[t.n]={g:g,r:g.firstChild,c:b};
+      g.addEventListener('click',function(){ if(pickId){ seat(pickId,t.n); pickId=''; renderList(); } selTable=t.n; renderAll(); });
+      g.addEventListener('dragover',function(e){ e.preventDefault(); g.classList.add('drop'); });
+      g.addEventListener('dragleave',function(){ g.classList.remove('drop'); });
+      g.addEventListener('drop',function(e){ e.preventDefault(); g.classList.remove('drop'); var id=e.dataTransfer.getData('text/plain'); if(id){ seat(id,t.n); selTable=t.n; renderAll(); } });
+    });
+  }
+  function renderPlan(){
+    TABLES.forEach(function(t){
+      var u=used(t.n), e=tEls[t.n], col= u===0?'var(--t-empty)': u>t.seats?'var(--t-over)': u===t.seats?'var(--t-full)':'var(--t-part)';
+      e.r.style.fill=col; e.c.textContent=u+'/'+t.seats; e.c.setAttribute('class','tc'+(u>t.seats||u===t.seats?' over':''));
+      e.g.classList.toggle('sel',selTable===t.n);
+    });
+  }
+
+  /* ---------- รายชื่อ ---------- */
+  function sub(g){
+    var s=[]; if(g.comps&&g.comps.length) s.push('มากับ '+g.comps.join(', ')); if(g.note) s.push(g.note);
+    return s.join(' · ');
+  }
+  function avatar(g){ return g.avatar?'<img class="av" src="'+esc(g.avatar)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'<span class="av">'+esc((g.name||'?').charAt(0))+'</span>'; }
+  function renderList(){
+    var q=$('#q').value.trim().toLowerCase(), fs=$('#fSeat').value, fd=$('#fSide').value, fr=$('#fSrc').value, box=$('#list'); box.innerHTML='';
+    var arr=guests.filter(function(g){
+      if(fs==='free'&&g.table) return false; if(fs==='seated'&&!g.table) return false;
+      if(fd==='-'? g.side : fd && g.side!==fd) return false;
+      if(fr && g.src!==fr) return false;
+      return !q || g.name.toLowerCase().indexOf(q)>=0 || (g.comps||[]).join(' ').toLowerCase().indexOf(q)>=0;
+    }).sort(function(a,b){ return (a.side||'ฮ').localeCompare(b.side||'ฮ','th') || a.name.localeCompare(b.name,'th'); });
+    $('#listCount').textContent=arr.length+' รายชื่อ';
+    if(!arr.length){ box.innerHTML='<p class="empty">'+(guests.length?(fs==='free'?'จัดครบทุกคนแล้ว':'ไม่พบรายชื่อ'):'ยังไม่มีรายชื่อแขก')+'</p>'; return; }
+    arr.forEach(function(g){
+      var d=document.createElement('div'); d.className='g'+(pickId===g.id?' pick':''); d.draggable=true; d.dataset.id=g.id;
+      d.innerHTML=avatar(g)+'<span class="nm"><b><i class="dot '+sideCls(g.side)+'"></i>'+esc(g.name)+'<span class="src '+g.src+'">'+SRC[g.src]+'</span></b><small>'+esc(sub(g))+'</small></span>'+
+        '<span class="cnt">'+g.count+' คน</span>'+(g.table?'<span class="tbl">โต๊ะ '+g.table+'</span>':'');
+      d.addEventListener('dragstart',function(e){ e.dataTransfer.setData('text/plain',g.id); e.dataTransfer.effectAllowed='move'; });
+      d.addEventListener('click',function(){ pickId= pickId===g.id?'':g.id; renderList(); if(pickId) toast('คลิกโต๊ะที่จะให้ '+g.name+' นั่ง'); });
+      box.appendChild(d);
+    });
+  }
+  function renderTable(){
+    var box=$('#tableBox'); if(!selTable){ box.innerHTML='<p class="empty">คลิกโต๊ะในผังเพื่อดูรายชื่อ</p>'; return; }
+    var t=tableOf(selTable), u=used(t.n), list=guests.filter(function(g){ return g.table===t.n; });
+    var h='<h2>โต๊ะ '+t.n+' <span>'+u+' / '+t.seats+' ที่'+(u>t.seats?' · <b style="color:var(--red)">เกิน '+(u-t.seats)+'</b>':u<t.seats?' · ว่าง '+(t.seats-u):' · เต็ม')+'</span></h2>';
+    if(!list.length) h+='<p class="empty">ยังไม่มีแขก — ลากชื่อจากด้านขวามาวางบนโต๊ะนี้</p>';
+    list.forEach(function(g){
+      h+='<div class="trow" data-id="'+esc(g.id)+'">'+avatar(g).replace('class="av"','class="av" style="width:30px;height:30px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#F3E3D8;color:var(--red);font-weight:700"')+
+        '<span class="nm"><b><i class="dot '+sideCls(g.side)+'"></i>'+esc(g.name)+'</b><small>'+esc([SRC[g.src],sub(g)].filter(String).join(' · '))+'</small></span>'+
+        '<span class="step"><button type="button" data-d="-1" aria-label="ลดจำนวน">−</button><span>'+g.count+'</span><button type="button" data-d="1" aria-label="เพิ่มจำนวน">+</button></span>'+
+        '<button class="rm" type="button" title="เอาออกจากโต๊ะ" aria-label="เอาออกจากโต๊ะ">✕</button></div>';
+    });
+    box.innerHTML=h;
+    Array.prototype.forEach.call(box.querySelectorAll('.trow'),function(r){
+      var g=byId(r.dataset.id);
+      r.querySelector('.rm').addEventListener('click',function(){ seat(g.id,0); renderAll(); });
+      Array.prototype.forEach.call(r.querySelectorAll('.step button'),function(b){ b.addEventListener('click',function(){ var c=Math.max(1,Math.min(30,g.count+Number(b.dataset.d))); if(c!==g.count){ g.count=c; save(g); renderAll(); } }); });
+    });
+  }
+  function renderStats(){
+    var people=guests.reduce(function(a,g){ return a+g.count; },0), seated=guests.reduce(function(a,g){ return a+(g.table?g.count:0); },0);
+    $('#stPeople').textContent=people; $('#stSeated').textContent=seated; $('#stFree').textContent=150-seated;
+  }
+  function renderAll(){ renderPlan(); renderList(); renderTable(); renderStats(); }
+
+  /* ---------- บันทึก (ทีละรายการ ต่อคิว) ---------- */
+  var queue=[], busy=false, failed=false;
+  function setSave(t,err){ var s=$('#save'); s.textContent=t; s.classList.toggle('err',!!err); }
+  function seat(id,n){ var g=byId(id); if(!g||g.table===n) return; g.table=n; save(g); if(n) toast(g.name+' → โต๊ะ '+n); }
+  function save(g){
+    if(DEMO){ setSave('โหมดตัวอย่าง (ไม่บันทึก)'); return; }
+    queue=queue.filter(function(x){ return x.id!==g.id; }); queue.push({id:g.id,name:g.name,table:g.table||'',count:g.count,src:g.src}); pump();
+  }
+  function post(params){
+    params.key=key;
+    return fetch(ep,{method:'POST',body:new URLSearchParams(params)}).then(function(r){ return r.json(); });
+  }
+  function pump(){
+    if(busy) return; if(!queue.length){ if(!failed) setSave('บันทึกแล้ว ✓'); return; }
+    busy=true; setSave('กำลังบันทึก... ('+queue.length+')');
+    var it=queue[0], p={action:'seat'}; for(var k in it) p[k]=it[k];
+    post(p).then(function(d){
+      if(!d||!d.ok) throw new Error(d&&d.error);
+      queue.shift(); busy=false; failed=false; pump();
+    }).catch(function(){ busy=false; failed=true; setSave('บันทึกไม่สำเร็จ — จะลองใหม่เอง',true); setTimeout(pump,5000); });
+  }
+  window.addEventListener('beforeunload',function(e){ if(queue.length){ e.preventDefault(); e.returnValue=''; } });
+
+  /* ---------- เพิ่มแขก ---------- */
+  $('#addForm').addEventListener('submit',function(e){
+    e.preventDefault(); var name=$('#aName').value.trim(); if(!name){ $('#aName').focus(); return; }
+    var g={name:name,count:Math.max(1,Math.min(30,Number($('#aCount').value)||1)),side:$('#aSide').value,note:$('#aNote').value.trim(),src:'extra',comps:[],avatar:'',table:0};
+    var done=function(id){ g.id=id; guests.push(g); $('#aName').value=''; $('#aNote').value=''; $('#aCount').value=1; renderAll(); toast('เพิ่ม '+name+' แล้ว'); };
+    if(DEMO){ done('x:demo'+Date.now()); return; }
+    post({action:'addguest',name:g.name,count:g.count,side:g.side,note:g.note}).then(function(d){ if(!d||!d.ok) throw 0; done(d.id); })
+      .catch(function(){ toast('เพิ่มไม่สำเร็จ ลองอีกครั้ง'); });
+  });
+
+  /* ---------- จัดอัตโนมัติ (เฉพาะคนที่ยังไม่มีโต๊ะ) ---------- */
+  $('#autoBtn').addEventListener('click',function(){
+    var free=guests.filter(function(g){ return !g.table; });
+    if(!free.length){ toast('ทุกคนมีโต๊ะแล้ว'); return; }
+    if(!confirm('จัดโต๊ะให้ '+free.length+' รายชื่อที่ยังไม่มีโต๊ะ?\n(แยกตามฝั่ง · คนที่จัดไว้แล้วไม่ถูกย้าย)')) return;
+    var order=['เจ้าสาว','เจ้าบ่าว','ทั้งสองฝั่ง',''], left=0;
+    free.sort(function(a,b){ return order.indexOf(a.side||'')-order.indexOf(b.side||'') || b.count-a.count; });
+    free.forEach(function(g){
+      var best=null, bestScore=-1;
+      TABLES.forEach(function(t){
+        var room=t.seats-used(t.n); if(room<g.count) return;
+        var same=guests.some(function(x){ return x.table===t.n && x.side===g.side; }), any=used(t.n)>0;
+        var score=(same?100:any?0:50)-room/100;   // โต๊ะฝั่งเดียวกันก่อน → โต๊ะว่าง → โต๊ะอื่น · โต๊ะที่เหลือที่น้อยก่อน (อัดให้เต็ม)
+        if(score>bestScore){ bestScore=score; best=t; }
+      });
+      if(best){ g.table=best.n; save(g); } else left++;
+    });
+    renderAll(); toast(left?('จัดแล้ว · เหลือ '+left+' รายชื่อที่ไม่มีโต๊ะว่างพอ'):'จัดครบแล้ว — ปรับเองต่อได้');
+  });
+
+  /* ---------- ดาวน์โหลดผัง (รูป PNG: ผัง + รายชื่อทุกโต๊ะ) ---------- */
+  $('#dlBtn').addEventListener('click',function(){
+    var svg=$('#plan').cloneNode(true); svg.setAttribute('xmlns',NS); svg.setAttribute('width',1130); svg.setAttribute('height',810);
+    Array.prototype.forEach.call(svg.querySelectorAll('.tb rect'),function(r,i){ r.style.fill=getComputedStyle($('#plan').querySelectorAll('.tb rect')[i]).fill; r.setAttribute('stroke','#fff'); r.setAttribute('stroke-width',3); });
+    var css='.tn{font:700 20px Fredoka,Mali,sans-serif;fill:#3b2a10;text-anchor:middle}.tc{font:600 16px Mali,sans-serif;fill:#3b2a10;text-anchor:middle}.tc.over{fill:#fff}.fx{font:600 17px Mali,sans-serif;fill:#3b3b3b;text-anchor:middle;dominant-baseline:middle}.zone{font:700 20px Mali,sans-serif;fill:#D9534F;text-anchor:middle}';
+    var st=document.createElementNS(NS,'style'); st.textContent=css; svg.insertBefore(st,svg.firstChild);
+    var img=new Image(), url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+    img.onload=function(){
+      var S=2, W=1130, cols=4, colW=W/cols, lineH=22, blocks=TABLES.map(function(t){ return {t:t,list:guests.filter(function(g){ return g.table===t.n; })}; });
+      var rowsH=[], i, j; for(i=0;i<blocks.length;i+=cols){ var m=0; for(j=i;j<i+cols&&j<blocks.length;j++) m=Math.max(m,blocks[j].list.length); rowsH.push(44+Math.max(1,m)*lineH+16); }
+      var H=60+810+20+rowsH.reduce(function(a,b){ return a+b; },0)+20;
+      var c=document.createElement('canvas'); c.width=W*S; c.height=H*S; var x=c.getContext('2d'); x.scale(S,S);
+      x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.fillStyle='#C23B3B'; x.font='700 26px Fredoka, Mali, sans-serif'; x.fillText('ผังโต๊ะ — Palida & Pachaya · 19 ธ.ค. 2569',20,40);
+      x.drawImage(img,0,60,W,810); URL.revokeObjectURL(url);
+      var y=60+810+20;
+      for(i=0;i<blocks.length;i+=cols){
+        for(j=i;j<i+cols&&j<blocks.length;j++){
+          var b=blocks[j], bx=(j-i)*colW+14, u=used(b.t.n);
+          x.fillStyle='#2B2A27'; x.font='700 18px Fredoka, Mali, sans-serif'; x.fillText('โต๊ะ '+b.t.n,bx,y+24);
+          x.font='600 14px Mali, sans-serif'; x.fillStyle= u>b.t.seats?'#D9534F':'#7d6f66'; x.fillText(u+'/'+b.t.seats+' ที่',bx+80,y+24);
+          x.fillStyle='#2B2A27'; x.font='400 15px Mali, sans-serif';
+          b.list.forEach(function(g,k){ var s=g.name+(g.count>1?' ('+g.count+')':''); while(x.measureText(s).width>colW-24 && s.length>3) s=s.slice(0,-2)+'…'; x.fillText(s,bx,y+48+k*lineH); });
+          if(!b.list.length){ x.fillStyle='#bbb'; x.fillText('—',bx,y+48); }
+        }
+        y+=rowsH[i/cols];
+      }
+      var a=document.createElement('a'); a.href=c.toDataURL('image/png'); a.download='seating-plan.png'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },500);
+    };
+    img.onerror=function(){ toast('สร้างรูปไม่สำเร็จ'); };
+    img.src=url;
+  });
+
+  /* ---------- โหลด ---------- */
+  ['q','fSeat','fSide','fSrc'].forEach(function(id){ $('#'+id).addEventListener(id==='q'?'input':'change',renderList); });
+  $('#reloadBtn').addEventListener('click',function(){ if(queue.length){ toast('รอบันทึกให้เสร็จก่อน'); return; } load(); });
+  function demoData(){
+    var sides=['เจ้าสาว','เจ้าบ่าว','ทั้งสองฝั่ง',''], names=['แพร','บอส','มายด์','ต้น','ฝน','เก่ง','น้ำ','บี','ปอ','จูน','กอล์ฟ','แนน','ภูมิ','ใบเตย','โอ๊ต','มิ้นท์','ป้าสมศรี','ลุงบุญมี','พี่หนึ่ง','น้องฟ้า'];
+    return names.map(function(n,i){ return {id:'demo'+i,src:['web','web','dress','extra'][i%4],name:n,count:[1,2,1,3,2,1,4][i%7],side:sides[i%4],note:i%5===0?'มังสวิรัติ':'',comps:i%6===1?['เพื่อน '+n]:[],avatar:'',table:0}; });
+  }
+  function load(){
+    $('#msg').hidden=false; $('#msg').textContent='กำลังโหลดรายชื่อ...';
+    if(DEMO){ guests=demoData(); ready(); return Promise.resolve(); }
+    return fetch(ep+(ep.indexOf('?')<0?'?':'&')+'action=seating&key='+encodeURIComponent(key)+'&t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
+      if(!d.ok){
+        if(d.error==='key'){ try{ localStorage.removeItem(KEY_STORE); }catch(e){} askKey('รหัสไม่ถูกต้อง (หรือยังไม่ได้ตั้ง STAFF_KEY ใน Code.gs)'); return; }
+        $('#msg').textContent='โหลดไม่สำเร็จ'; return;
+      }
+      if(!d.guests){ $('#msg').textContent='ต้อง deploy Code.gs เวอร์ชัน 11 ก่อน'; return; }
+      guests=d.guests; ready();
+    }).catch(function(){ $('#msg').textContent='เชื่อมต่อระบบไม่ได้ — ตรวจเน็ต หรือ deploy Code.gs เวอร์ชัน 11 แล้วหรือยัง'; });
+  }
+  function ready(){ $('#msg').hidden=true; $('#keyBox').hidden=true; $('#app').hidden=false; $('#demoTag').hidden=!DEMO; renderAll(); setSave(DEMO?'':'บันทึกแล้ว ✓'); }
+  function askKey(err){ $('#msg').hidden=true; $('#app').hidden=true; $('#keyBox').hidden=false; $('#keyErr').textContent=err||''; $('#keyIn').focus(); }
+  $('#keyGo').addEventListener('click',function(){ key=$('#keyIn').value.trim(); if(!key) return; try{ localStorage.setItem(KEY_STORE,key); }catch(e){} load(); });
+  $('#keyIn').addEventListener('keydown',function(e){ if(e.key==='Enter') $('#keyGo').click(); });
+
+  var svg=$('#plan'); drawStatic(svg); drawTables(svg);
+  if(DEMO){ load(); return; }
+  key=qp('key'); if(key){ try{ localStorage.setItem(KEY_STORE,key); }catch(e){} history.replaceState(null,'',location.pathname); }
+  else { try{ key=localStorage.getItem(KEY_STORE)||''; }catch(e){} }
+  (qp('endpoint') ? Promise.resolve(qp('endpoint')) :
+    fetch('index.html',{cache:'no-cache'}).then(function(r){ return r.text(); }).then(function(t){ var m=t.match(/RSVP_ENDPOINT\s*:\s*'([^']*)'/); return m?m[1]:''; }))
+  .then(function(e){ ep=e; if(!ep){ $('#msg').textContent='ยังไม่ได้ตั้ง RSVP_ENDPOINT ใน index.html (ลอง seating.html?demo)'; return; } if(!key) askKey(); else load(); })
+  .catch(function(){ $('#msg').textContent='อ่านค่า RSVP_ENDPOINT จาก index.html ไม่ได้'; });
+})();
+</script>
+</body>
+</html>
