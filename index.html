@@ -1135,7 +1135,7 @@ footer .script-h{font-size:2rem}
               <svg class="bow"><use href="#bow"/></svg>
               <h3>WEDDING GIFT</h3>
               <p>ขอบคุณสำหรับคำอวยพร ร่วมอวยพรของขวัญผ่านช่องทางด้านล่างได้</p>
-              <img class="gift-qr" id="giftQr" alt="QR สำหรับร่วมอวยพร" loading="lazy" hidden>
+              <img class="gift-qr" id="giftQr" alt="QR สำหรับร่วมอวยพร" hidden>
               <div class="gift-qr-wait" id="giftQrWait">QR code<br><small>เร็ว ๆ นี้</small></div>
               <a class="btn btn--ghost gift-qr-save" id="giftQrSave" download="PP-wedding-QR.png" hidden>บันทึกรูป QR</a>
             </div>
@@ -2255,7 +2255,7 @@ var STORE_KEY = 'wedding_guest_v1';
   })();
 
   /* ---------------- gift account ---------------- */
-  if(CONFIG.GIFT.QR){ var qr=$('#giftQr'); qr.onload=function(){ qr.hidden=false; $('#giftQrWait').hidden=true; var sv=$('#giftQrSave'); sv.href=CONFIG.GIFT.QR; sv.hidden=false; }; qr.src=CONFIG.GIFT.QR; }   // บันทึกรูป QR → เปิดแอปธนาคาร สแกนจากรูปในเครื่องได้
+  if(CONFIG.GIFT.QR){ var qr=$('#giftQr'); qr.onload=function(){ qr.hidden=false; $('#giftQrWait').hidden=true; var sv=$('#giftQrSave'); sv.href=CONFIG.GIFT.QR; sv.hidden=false; }; qr.setAttribute('data-src',CONFIG.GIFT.QR); }   // โหลดหลังเปิดหน้าปก (loadLate) — ห้ามใส่ loading=lazy: รูปที่ซ่อนอยู่จะไม่โหลดเลย · บันทึกรูป QR → เปิดแอปธนาคาร สแกนจากรูปในเครื่องได้
 
   /* ---------------- RSVP → Google Sheet ---------------- */
   var form=$('#rsvpForm'), st=$('#rStatus'), sub=$('#rSubmit'), msgIn=$('#rMsg');
