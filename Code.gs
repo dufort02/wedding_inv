@@ -13,7 +13,7 @@ const LOG_NAME         = 'บันทึก';         // แท็บบัน�
 const LOG_EVENTS       = ['แต่งตัวเสร็จ', 'แต่งตัวใหม่', 'กลับมาเปิด'];
 const SAVE_AVATAR      = true;             // true = เก็บรูปตัวละครของแขกลง Google Drive และโชว์ในชีต
 const FOLDER_NAME      = 'Wedding Guest Avatars';
-const CLOSE_FROM       = new Date('2026-12-20T00:00:00+07:00');   // หลังงาน: ไม่รับตอบรับ / บันทึก / แต่งตัวแทน (จัดโต๊ะ เช็กอิน อ่านคำอวยพร ยังใช้ได้)
+const CLOSE_FROM       = new Date('2026-12-20T00:00:00+07:00');   // หลังงาน: ไม่รับตอบรับ / แต่งตัวแทน (บันทึกการใช้งาน จัดโต๊ะ เช็กอิน อ่านคำอวยพร ยังใช้ได้)
 const PHOTO_CLOSE      = new Date('2026-12-21T23:59:59+07:00');   // Guest Cam ปิดรับรูป
 const SEAT_NAME        = 'ผังโต๊ะ';         // หน้าจัดโต๊ะ (seating.html) — ใครนั่งโต๊ะไหน
 const EXTRA_NAME       = 'แขกเพิ่มเติม';     // แขกที่ไม่ได้ลงในเว็บ — พิมพ์เองในชีต หรือกด "+ เพิ่มแขก" ในหน้าจัดโต๊ะ
@@ -45,7 +45,7 @@ const SIDES   = ['เจ้าสาว', 'เจ้าบ่าว', 'ทั้
 function doPost(e) {
   const act = e && e.parameter && e.parameter.action, closed = new Date() >= CLOSE_FROM;
   if (act === 'photo') return new Date() >= PHOTO_CLOSE ? json_({ ok: false, error: 'closed' }) : photo_(e.parameter);
-  if (closed && (act === 'log' || act === 'dress' || !act)) return json_({ ok: false, error: 'closed' });   // ตอบรับ (ไม่มี action) / บันทึก / แต่งตัวแทน
+  if (closed && (act === 'dress' || !act)) return json_({ ok: false, error: 'closed' });   // ตอบรับ (ไม่มี action) / แต่งตัวแทน · บันทึกการใช้งาน (log) ยังรับต่อ
   if (act === 'log') return log_(e.parameter);
   if (act === 'dress') return dress_(e.parameter);
   if (e && e.parameter && (e.parameter.action === 'seat' || e.parameter.action === 'addguest')) return seatPost_(e.parameter);
