@@ -1306,7 +1306,8 @@ var CONFIG = {
 var AFTER = /[?&]after(=|&|$)/.test(location.search) || (!!CONFIG.AFTER_FROM && Date.now() >= Date.parse(CONFIG.AFTER_FROM));
 if(AFTER){
   document.documentElement.classList.add('after');
-  CONFIG.RSVP_ENDPOINT='';         // ไม่ส่งอะไรเข้าชีตอีก (ตอบรับ / บันทึก / ตัวละคร) — หน้า wishes ยังอ่านค่าจริงจากไฟล์นี้ได้
+  // ไม่ส่งคำตอบ/ตัวละครเข้าแท็บ RSVP อีก (sendRsvp / syncRsvpToGuest / sendCompanion / ย้ายชีต ถูกปิดด้านล่าง)
+  // บันทึกการใช้งาน (แท็บ "บันทึก": แต่งตัวเสร็จ / แต่งตัวใหม่ / กลับมาเปิด) ยังส่งเหมือนเดิม
   CONFIG.SHOW_AVATAR_GAME=false;   // เปิดหน้าแล้วเข้าเว็บเลย ไม่บังคับแต่งตัว
 }
 
@@ -2442,7 +2443,7 @@ var STORE_KEY = 'wedding_guest_v1';
   }
   function compIntro(rec){ return 'มากัน '+esc(String(rec.guests))+' ท่าน? ส่งลิงก์ให้ผู้ติดตามมาแต่งตัวละครและทำบัตรของตัวเอง (ลิงก์เดียวใช้ได้ทุกคน)'; }
   function sendCompanion(){
-    if(!COMP || !guest) return;
+    if(AFTER || !COMP || !guest) return;
     var data=Object.assign(buildData({mode:'attend',name:guest.name,guests:'0',showOnWall:'ไม่แสดง'}),
       {mode:'companion',modeLabel:'ผู้ติดตาม',attending:'มา',food:'',allergy:'',parentId:COMP.parent,parentName:COMP.parentName});
     toast('กำลังส่งบัตรของคุณให้บ่าวสาว...');
@@ -2528,6 +2529,7 @@ var STORE_KEY = 'wedding_guest_v1';
     };
   }
   function sendRsvp(data,onPrepared){
+    if(AFTER) return Promise.reject(new Error('closed'));   // หลังงาน: ปิดรับคำตอบ
     var prep = (guest && CONFIG.RSVP_ENDPOINT) ? hiResAvatar(AVATAR_UPLOAD) : Promise.resolve('');
     return prep.then(function(png){
       if(png && png.indexOf(',')>0) data.avatarPng=png.split(',')[1];
@@ -2555,6 +2557,7 @@ var STORE_KEY = 'wedding_guest_v1';
 
   // แต่งตัว/เปลี่ยนชื่อใหม่หลังตอบ RSVP แล้ว → ส่งอัปเดตแถวเดิมให้อัตโนมัติ
   function syncRsvpToGuest(prevName){
+    if(AFTER) return;
     var rec=loadRsvp(); if(!rec || !rec.mode || !guest) return;
     var name = (!rec.name || rec.name===prevName) ? guest.name : rec.name;   // ถ้าเคยพิมพ์ชื่ออื่นเองใน RSVP ใช้ชื่อนั้นต่อ
     var data=buildData({mode:rec.mode,name:name,message:rec.message,guests:rec.guests,food:rec.food,side:rec.side,allergy:rec.allergy,showOnWall:rec.showOnWall,paper:rec.paper});
@@ -2614,7 +2617,7 @@ var STORE_KEY = 'wedding_guest_v1';
 
   // ย้ายไป Google Sheet ใหม่ (เปลี่ยน RSVP_ENDPOINT) → แขกที่เคยตอบไว้ เปิดเว็บครั้งถัดไปจะส่งคำตอบเดิมเข้าชีตใหม่ให้เองเงียบ ๆ 1 ครั้ง
   setTimeout(function(){
-    var ep=CONFIG.RSVP_ENDPOINT; if(!ep || AVATAR_TEST) return;
+    var ep=CONFIG.RSVP_ENDPOINT; if(!ep || AVATAR_TEST || AFTER) return;
     var rec=loadRsvp();
     if(!COMP && rec && rec.mode && rec.ep!==ep){
       var data=buildData({mode:rec.mode,name:rec.name,message:rec.message,guests:rec.guests,food:rec.food,side:rec.side,allergy:rec.allergy,showOnWall:rec.showOnWall,paper:rec.paper});
