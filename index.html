@@ -114,13 +114,15 @@ input,textarea{font-family:inherit}
 
 /* ---------- โหมดหลังงาน (CONFIG.AFTER_FROM / ?after) — เว็บขอบคุณ ---------- */
 html.after #countdown,html.after #savethedate,html.after #program,html.after #location,html.after #attire,html.after #rsvp,
-html.after .guide,html.after #pass,html.after #t3tk,html.after #wallWrite,html.after .hero-date,html.after .cover-note{display:none!important}
+html.after .guide,html.after #pass,html.after #t3tk:not(.keep),html.after #wallWrite,html.after .hero-date,html.after .cover-note{display:none!important}
 #thanks{text-align:center}
 #thanks .ty-msg{max-width:440px;margin:14px auto 0;padding:0 8px;font-size:.95rem;line-height:1.75}
 #thanks .ty-msg span{white-space:nowrap}
 #thanks .ty-sign{font-family:var(--script);color:var(--red);font-size:1.6rem;margin-top:10px}
 #thanks .btn-row{margin-top:22px}
 #thanks .gift{margin-top:30px}
+#tyTicket{margin-top:30px}
+#tyTicket .ty-tk-h{font-family:var(--display);font-weight:600;letter-spacing:.18em;color:var(--red);margin-bottom:12px}
 
 /* ---------- AVATAR STAGE ---------- */
 #stage{overflow-x:hidden;
@@ -936,6 +938,7 @@ footer .script-h{font-size:2rem}
       <a class="btn" href="wishes.html">อ่านคำอวยพรทั้งหมด</a>
       <button class="btn btn--ghost" type="button" id="tyDress">แต่งตัวละครเล่น</button>
     </div>
+    <div id="tyTicket" hidden><div class="ty-tk-h">ตั๋วที่ระลึกของคุณ</div></div>
     <div id="tyGift"></div>
   </section>
 
@@ -1916,7 +1919,7 @@ var STORE_KEY = 'wedding_guest_v1';
       var av=document.querySelector('#t3tk .t3tk-win img');
       if(av && av.naturalWidth){ var aw=ww*1.12, ah=aw*av.naturalHeight/av.naturalWidth; x.drawImage(av,mx+11+(ww-aw)/2,my+11+wh-ah,aw,ah); }
       x.restore();
-      if(on){ x.font='700 13px '+F.b; var bt='ตอบรับแล้ว ✓', bw=x.measureText(bt).width+28; x.save(); x.shadowColor='rgba(0,0,0,.25)'; x.shadowBlur=8; x.shadowOffsetY=3; rr(W-28-bw,28,bw,26,13); x.fillStyle=TEAL; x.fill(); x.restore(); x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(bt,W-28-bw/2,41.5); }
+      if(!$('#t3Badge').hidden){ x.font='700 13px '+F.b; var bt=$('#t3Badge').textContent, bw=x.measureText(bt).width+28; x.save(); x.shadowColor='rgba(0,0,0,.25)'; x.shadowBlur=8; x.shadowOffsetY=3; rr(W-28-bw,28,bw,26,13); x.fillStyle=TEAL; x.fill(); x.restore(); x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(bt,W-28-bw/2,41.5); }
       x.textBaseline='alphabetic';
       // ชื่อเรื่อง
       var y=my+mh+40; x.fillStyle=RED; x.font='700 24px '+F.d; x.textAlign='center'; x.fillText('The Wedding Premiere',W/2,y);
@@ -2154,6 +2157,19 @@ var STORE_KEY = 'wedding_guest_v1';
     var ob=$('#openBtn'); delete ob.dataset.t3orig; ob.textContent='เปิดดูความทรงจำ';
     $$('.t3-stub span').forEach(function(e){ e.textContent='THANK YOU'; });
     $$('.t3-ns').forEach(function(e){ e.textContent='THANK YOU FOR COMING'; });
+  }
+  // ตั๋วที่ระลึก: แขกที่เคยทำตั๋วในเครื่องนี้ → ตั๋วเดิม + ป้าย ADMITTED ✓ (มาร่วมงาน) / THANK YOU ♡ · ไม่มี QR · บันทึกภาพตั๋วได้
+  function keepsake(){
+    var t=$('#t3tk'), host=$('#tyTicket');
+    if(!guest){ t.classList.remove('keep'); host.hidden=true; return; }
+    if(t.parentNode!==host) host.appendChild(t);
+    t.classList.add('keep'); t.hidden=false; host.hidden=false;
+    var rec=loadRsvp(), came=!!COMP || !!(rec && rec.mode==='attend');
+    $('#t3Stub').hidden=true; $('#t3Stamp').hidden=true; $('#passQr').hidden=true;
+    $('#t3Badge').hidden=false; $('#t3Badge').textContent= came?'ADMITTED ✓':'THANK YOU ♡';
+    $('#t3Wait').hidden=false; $('#t3WaitBtn').hidden=true;
+    $('#t3WaitTx').textContent= came?'ขอบคุณที่มาร่วมงาน · 19.12.2569':'ขอบคุณสำหรับคำอวยพร · 19.12.2569';
+    $('#t3CompBtn').hidden=true; $('#t3Comp').hidden=true; $('#t3Redo').hidden=true; $('#t3Shot').classList.remove('btn--ghost');
   }
   function afterWaves(){
     // เส้นคั่น (wave): เก็บเฉพาะเส้นที่อยู่ระหว่างส่วนที่ยังแสดง ไม่ให้ซ้อนกันหลายเส้น
@@ -2456,6 +2472,7 @@ var STORE_KEY = 'wedding_guest_v1';
   }
   function checkinUrl(id){ return new URL(CONFIG.CHECKIN_PAGE+'?id='+encodeURIComponent(id),location.href).href; }
   function updatePassQr(){
+    if(AFTER){ keepsake(); return; }   // หลังงาน: ตั๋วที่ระลึก (ไม่มี QR เช็กอิน)
     document.body.classList.toggle('comp-view', !!(COMP && guest));   // ผู้ติดตามแต่งตัวแล้ว → เหลือแค่บัตร / The Couple / ส่วนตอบรับ
     var box=$('#passQr'), rec=loadRsvp();
     var on = !!guest && ((COMP && COMP.sent) || (!COMP && rec && rec.mode==='attend'));
