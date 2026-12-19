@@ -6,13 +6,15 @@
  * หลังวางโค้ดเวอร์ชันนี้: เลือกฟังก์ชัน setup แล้วกด ▶ เรียกใช้ 1 ครั้ง (อนุญาตสิทธิ์อีเมล)
  * แล้ว ทำให้ใช้งานได้ → จัดการ → แก้ไข → เวอร์ชันใหม่
  */
-const VERSION          = 13;               // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
+const VERSION          = 14;               // เปิด URL /exec แล้วเห็นเลขนี้ = deploy เวอร์ชันล่าสุดแล้ว
 const SHEET_NAME       = 'RSVP';
 const SUMMARY_NAME     = 'สรุป';
 const LOG_NAME         = 'บันทึก';         // แท็บบันทึกการใช้งาน (แต่งตัวเสร็จ / กลับมาเปิด / ตอบรับ) — แยกจากตาราง RSVP
 const LOG_EVENTS       = ['แต่งตัวเสร็จ', 'แต่งตัวใหม่', 'กลับมาเปิด'];
 const SAVE_AVATAR      = true;             // true = เก็บรูปตัวละครของแขกลง Google Drive และโชว์ในชีต
 const FOLDER_NAME      = 'Wedding Guest Avatars';
+const CLOSE_FROM       = new Date('2026-12-20T00:00:00+07:00');   // หลังงาน: ไม่รับตอบรับ / บันทึก / แต่งตัวแทน (จัดโต๊ะ เช็กอิน อ่านคำอวยพร ยังใช้ได้)
+const PHOTO_CLOSE      = new Date('2026-12-21T23:59:59+07:00');   // Guest Cam ปิดรับรูป
 const SEAT_NAME        = 'ผังโต๊ะ';         // หน้าจัดโต๊ะ (seating.html) — ใครนั่งโต๊ะไหน
 const EXTRA_NAME       = 'แขกเพิ่มเติม';     // แขกที่ไม่ได้ลงในเว็บ — พิมพ์เองในชีต หรือกด "+ เพิ่มแขก" ในหน้าจัดโต๊ะ
 const DRESS_NAME       = 'แต่งตัวแทน';      // แท็บจากหน้าแต่งตัวอย่างเดียว (dress.html) — แยกจาก RSVP / ไม่นับในสรุป
@@ -41,9 +43,11 @@ const SIDES   = ['เจ้าสาว', 'เจ้าบ่าว', 'ทั้
 
 /* ============================ รับคำตอบจากเว็บ ============================ */
 function doPost(e) {
-  if (e && e.parameter && e.parameter.action === 'log') return log_(e.parameter);
-  if (e && e.parameter && e.parameter.action === 'photo') return photo_(e.parameter);
-  if (e && e.parameter && e.parameter.action === 'dress') return dress_(e.parameter);
+  const act = e && e.parameter && e.parameter.action, closed = new Date() >= CLOSE_FROM;
+  if (act === 'photo') return new Date() >= PHOTO_CLOSE ? json_({ ok: false, error: 'closed' }) : photo_(e.parameter);
+  if (closed && (act === 'log' || act === 'dress' || !act)) return json_({ ok: false, error: 'closed' });   // ตอบรับ (ไม่มี action) / บันทึก / แต่งตัวแทน
+  if (act === 'log') return log_(e.parameter);
+  if (act === 'dress') return dress_(e.parameter);
   if (e && e.parameter && (e.parameter.action === 'seat' || e.parameter.action === 'addguest')) return seatPost_(e.parameter);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -250,7 +254,7 @@ function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
   if (action === 'guests' || action === 'checkin') return staff_(e.parameter);
   if (action === 'seating') return seating_(e.parameter);
-  if (action !== 'wishes') return json_({ ok: true, msg: 'RSVP endpoint is running', version: VERSION, approval: REQUIRE_APPROVAL });
+  if (action !== 'wishes') return json_({ ok: true, msg: 'RSVP endpoint is running', version: VERSION, approval: REQUIRE_APPROVAL, closed: new Date() >= CLOSE_FROM });
 
   const cache = CacheService.getScriptCache();
   const hit = cache.get('wishes');
