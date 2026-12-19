@@ -112,6 +112,16 @@ input,textarea{font-family:inherit}
 #dressPanel .dp-link{display:inline-block;margin-top:12px;font-size:.85rem;color:var(--red);text-decoration:underline;background:none;border:0;font-family:inherit;cursor:pointer}
 #dressPanel .dp-test{font-size:.72rem;opacity:.6;margin-top:10px}
 
+/* ---------- โหมดหลังงาน (CONFIG.AFTER_FROM / ?after) — เว็บขอบคุณ ---------- */
+html.after #countdown,html.after #savethedate,html.after #program,html.after #location,html.after #attire,html.after #rsvp,
+html.after .guide,html.after #pass,html.after #t3tk,html.after #wallWrite,html.after .hero-date,html.after .cover-note{display:none!important}
+#thanks{text-align:center}
+#thanks .ty-msg{max-width:440px;margin:14px auto 0;padding:0 8px;font-size:.95rem;line-height:1.75}
+#thanks .ty-msg span{white-space:nowrap}
+#thanks .ty-sign{font-family:var(--script);color:var(--red);font-size:1.6rem;margin-top:10px}
+#thanks .btn-row{margin-top:22px}
+#thanks .gift{margin-top:30px}
+
 /* ---------- AVATAR STAGE ---------- */
 #stage{overflow-x:hidden;
   position:fixed;inset:0;z-index:80;background-color:var(--paper);background-image:inherit;
@@ -917,6 +927,20 @@ footer .script-h{font-size:2rem}
 
   <svg class="wave"><use href="#wave"/></svg>
 
+  <section id="thanks" hidden>
+    <h2 class="script-h">Thank you</h2>
+    <div class="sub-h">ขอบคุณที่มาร่วมเป็นส่วนหนึ่งของวันสำคัญ</div>
+    <p class="ty-msg"><span>ขอบคุณทุกคำอวยพร</span> <span>ทุกรอยยิ้ม</span> <span>และทุกความทรงจำ</span><br><span>ในวันเสาร์ที่ 19 ธันวาคม 2569</span> <span>ที่ The Barnery</span></p>
+    <div class="ty-sign">Palida &amp; Pachaya</div>
+    <div class="btn-row">
+      <a class="btn" href="wishes.html">อ่านคำอวยพรทั้งหมด</a>
+      <button class="btn btn--ghost" type="button" id="tyDress">แต่งตัวละครเล่น</button>
+    </div>
+    <div id="tyGift"></div>
+  </section>
+
+  <svg class="wave"><use href="#wave"/></svg>
+
   <section id="couple">
     <h2 class="script-h">The Couple</h2>
     <div class="sub-h">ทำความรู้จักบ่าวสาว</div>
@@ -1271,8 +1295,17 @@ var CONFIG = {
   GIFT: {
     QR:     'images/promptpay.png',  // อัปรูป QR ชื่อนี้ → ขึ้นแทนกล่อง "QR code เร็ว ๆ นี้" เอง
     PROMPTPAY: '0982708548'          // เลขพร้อมเพย์ใต้ QR + ปุ่ม "คัดลอกเลข" (ว่าง '' = ไม่แสดง)
-  }
+  },
+  // ตั้งแต่เวลานี้ = โหมดหลังงาน (เว็บขอบคุณ): ซ่อนตอบรับ/ตั๋ว/กำหนดการ/แผนที่ · ไม่ส่งอะไรเข้าชีต · ดูก่อนได้ด้วย ?after
+  // ปิดโหมดหลังงาน (กลับเป็นการ์ดเชิญ) = ใส่ ''
+  AFTER_FROM: '2026-12-20T00:00:00+07:00'
 };
+var AFTER = /[?&]after(=|&|$)/.test(location.search) || (!!CONFIG.AFTER_FROM && Date.now() >= Date.parse(CONFIG.AFTER_FROM));
+if(AFTER){
+  document.documentElement.classList.add('after');
+  CONFIG.RSVP_ENDPOINT='';         // ไม่ส่งอะไรเข้าชีตอีก (ตอบรับ / บันทึก / ตัวละคร) — หน้า wishes ยังอ่านค่าจริงจากไฟล์นี้ได้
+  CONFIG.SHOW_AVATAR_GAME=false;   // เปิดหน้าแล้วเข้าเว็บเลย ไม่บังคับแต่งตัว
+}
 
 /* หมวดในเมนู — count = จำนวนขั้นต่ำ; ถ้าอัปโหลดไฟล์เลขถัดไปเพิ่ม (เช่น hair_5.png) เว็บจะเจอเองอัตโนมัติ
    ไฟล์ตัวละคร : <AVATAR_BASE>/<key>_<n>.png
@@ -1960,7 +1993,8 @@ var STORE_KEY = 'wedding_guest_v1';
       guest={selV:RENUM_V, name:name, sel:Object.assign({},sel), colors:Object.assign({},colors), nameStyle:nameStyle, img:r[0], thumb:r[1], ts:Date.now()};
       saveGuest(guest); applyGuest(prevName); updatePassQr(); closeStage();
       logEvent(prevName ? 'แต่งตัวใหม่' : 'แต่งตัวเสร็จ');
-      if(AVATAR_TEST) showAvTest();
+      if(AFTER) afterSaved();
+      else if(AVATAR_TEST) showAvTest();
       else if(COMP) sendCompanion();     // ผู้ติดตาม: ส่งบัตร (ชื่อ + ตัวละคร) ให้บ่าวสาว
       else syncRsvpToGuest(prevName);   // เคยตอบ RSVP แล้ว → อัปเดตชื่อ/ตัวละครในคำตอบให้เอง
     }).then(function(){ btn.disabled=false; btn.innerHTML=lbl; });
@@ -2091,6 +2125,47 @@ var STORE_KEY = 'wedding_guest_v1';
   }
   applyGuest();
   if(AVATAR_TEST){ cover.classList.add('hide'); openStage(); }   // ข้ามหน้าปก เข้าหน้าแต่งตัวเลย
+
+  /* ---------------- โหมดหลังงาน: เว็บขอบคุณ ---------------- */
+  // แต่งตัวเล่นเสร็จ → เปิดรูปใหญ่ให้กดค้างบันทึก + ดาวน์โหลด (ไม่ส่งเข้าชีต)
+  function afterSaved(){
+    compose(1600).then(function(u){ if(!u) return;
+      $('#zvImg').src=u; $('#zvHint').textContent='กดค้างที่รูปเพื่อบันทึก (หรือดาวน์โหลดอัตโนมัติ)'; $('#zoomView').hidden=false;
+      var l=document.createElement('a'); l.href=u; l.download='my-wedding-avatar.png'; document.body.appendChild(l); l.click(); setTimeout(function(){ l.remove(); },1000);
+    }).catch(function(){});
+  }
+  function afterMode(){
+    $('#thanks').hidden=false;
+    // ของขวัญ (QR + PromptPay) ย้ายจากฟอร์มตอบรับมาไว้ในส่วนขอบคุณ
+    var gift=document.querySelector('[data-show="gift"] .gift');
+    if(gift){ var gp=gift.querySelector('p'); if(gp) gp.textContent='ร่วมอวยพรย้อนหลังได้ผ่านช่องทางด้านล่าง ขอบคุณมากนะ'; $('#tyGift').appendChild(gift); }
+    $('#tyDress').addEventListener('click',openStage);
+    $('#doneBtn').innerHTML='<span class="tn">บันทึกรูปตัวละคร</span><span class="t3">บันทึกรูปตัวละคร</span>';
+    var hint=document.querySelector('#stage .stage-hint'); if(hint) hint.textContent='แต่งเล่นได้เลย กดบันทึกเพื่อเก็บรูปไว้ในเครื่อง';
+    afterCover();
+    // ธีม 3 สร้างตั๋วหน้าปกทีหลัง → เปลี่ยนข้อความซ้ำหลังโหลดเสร็จ
+    document.addEventListener('DOMContentLoaded',afterCover); window.addEventListener('load',afterCover); setTimeout(afterCover,300);
+  }
+  function afterCover(){
+    // หน้าปก / หัวข้อ
+    $$('.ct-sm').forEach(function(e){ e.textContent='WE GOT'; });
+    $$('#cover .cover-title').forEach(function(e){ e.innerHTML='THANK<br>YOU<br>♡'; });
+    var cd=document.querySelector('#cover .cover-date'); if(cd) cd.textContent='ขอบคุณที่มาร่วมงาน · 19 ธันวาคม 2569';
+    var ob=$('#openBtn'); delete ob.dataset.t3orig; ob.textContent='เปิดดูความทรงจำ';
+    $$('.t3-stub span').forEach(function(e){ e.textContent='THANK YOU'; });
+    $$('.t3-ns').forEach(function(e){ e.textContent='THANK YOU FOR COMING'; });
+  }
+  function afterWaves(){
+    // เส้นคั่น (wave): เก็บเฉพาะเส้นที่อยู่ระหว่างส่วนที่ยังแสดง ไม่ให้ซ้อนกันหลายเส้น
+    var kids=Array.prototype.slice.call($('#main').children), vis=function(n){ return n && getComputedStyle(n).display!=='none' && !n.hidden; }, prevWave=true;
+    kids.forEach(function(n,i){
+      if(n.classList.contains('wave')){
+        var nx=null; for(var j=i+1;j<kids.length;j++){ if(vis(kids[j])){ nx=kids[j]; break; } }
+        var keep=!prevWave && nx && !nx.classList.contains('wave'); n.style.display=keep?'':'none'; if(keep) prevWave=true;
+      } else if(vis(n)) prevWave=false;
+    });
+  }
+  if(AFTER){ afterMode(); afterWaves(); }
 
   /* ---------------- โหมดแต่งตัวแทน (?dress) ----------------
      ใส่ชื่อ + แต่งตัว → บันทึก → ส่งเข้าแท็บ "แต่งตัวแทน" (Code.gs 10+) → ถาม "ทำตัวต่อไป" / "เสร็จแล้ว"

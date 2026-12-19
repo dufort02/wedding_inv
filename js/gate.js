@@ -9,13 +9,17 @@
   var GATE_ON = false;   // ปิดแล้ว — เปิดหน้ารหัสอีกครั้ง: เปลี่ยนเป็น true
   var GATE_HASH = '02516262316eb32082f986379efad4a6ca1ec4b140c340f3dcb4fe1a4122e00a';
   var KEY = 'pp_gate_ok';
-  if(!GATE_ON) return;
+  // หลังงาน: หน้าเครื่องมือภายใน (เช็กอิน จัดโต๊ะ แต่งตัวแทน avatar-tool laser-tool) ต้องใส่รหัสเดียวกันนี้ — ใส่ '' = ไม่ล็อก
+  var TOOLS_LOCK_FROM = '2026-12-20T00:00:00+07:00';
+  var isTool = /(checkin|seating|avatar-tool|laser-tool)\.html$/.test(location.pathname) || /[?&]dress(=|&|$)/.test(location.search);
+  var TOOL = isTool && !!TOOLS_LOCK_FROM && Date.now() >= Date.parse(TOOLS_LOCK_FROM);
+  if(!GATE_ON && !TOOL) return;
 
   function get(){ try{ return localStorage.getItem(KEY); }catch(e){ return null; } }
   function set(v){ try{ localStorage.setItem(KEY,v); }catch(e){} }
   if(get()===GATE_HASH) return;
   // หน้าทดสอบตัวละคร (index.html?avatar) เปิดได้โดยไม่ต้องใส่รหัส
-  if(/[?&]avatar(=|&|$)/.test(location.search)) return;
+  if(!TOOL && /[?&]avatar(=|&|$)/.test(location.search)) return;
 
   function sha(s){
     if(window.crypto && crypto.subtle && window.TextEncoder){
@@ -58,9 +62,9 @@
     var g=document.createElement('div'); g.id='gate'; g.setAttribute('role','dialog'); g.setAttribute('aria-modal','true'); g.setAttribute('aria-labelledby','gateT');
     g.innerHTML='<div class="g-card">'+
       '<img src="images/logo.png" alt="Palida &amp; Pachaya" width="900" height="652">'+
-      '<h1 id="gateT">Coming soon</h1>'+
-      '<p>เว็บไซต์งานแต่งกำลังจัดเตรียม<br>อีกไม่นานพบกันนะ ♡</p>'+
-      '<form autocomplete="off" hidden><input type="password" inputmode="text" placeholder="รหัสเข้าชม" aria-label="รหัสเข้าชม"><button type="submit">เข้า</button></form>'+
+      (TOOL ? '<h1 id="gateT">Staff only</h1><p>หน้านี้สำหรับทีมงาน<br>ใส่รหัสเพื่อเข้าใช้</p>'
+             : '<h1 id="gateT">Coming soon</h1><p>เว็บไซต์งานแต่งกำลังจัดเตรียม<br>อีกไม่นานพบกันนะ ♡</p>')+
+      '<form autocomplete="off"'+(TOOL?'':' hidden')+'><input type="password" inputmode="text" placeholder="รหัสเข้าชม" aria-label="รหัสเข้าชม"><button type="submit">เข้า</button></form>'+
       '<div class="g-err" aria-live="polite"></div>'+
       '<small>19 · 12 · 2569</small></div>';
     document.body.appendChild(g);
